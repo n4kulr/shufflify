@@ -4,9 +4,9 @@ A truly random, seeded shuffle for your Spotify playlists. It can reshuffle them
 
 - **True shuffle:** Fisher–Yates driven by a seeded PRNG (SHA-256 → sfc32), so every order is equally likely.
 - **Seeds:** each shuffle has a seed like `k3f9-x2pq`. Type a seed into a playlist's seed box to replay that exact order.
-- **Two output modes:**
-  - **Separate copy** (default): writes to a private `<name> · Shufflify` playlist and leaves your original untouched.
-  - **In place:** rewrites the original. Spotify resets every song's "date added". Shufflify refuses this mode for playlists that contain local files, because apps can't re-add them.
+- **Your original playlist is never changed.** Shufflify only reads it and writes the shuffled order into a private
+  copy named `[shuffled] <playlist name>`, which it creates the first time and reuses afterwards. Local files are skipped,
+  because Spotify doesn't let apps add them to playlists.
 - **Daily:** turn on "Reshuffle every day" and a cron job gives the playlist a fresh random seed once a day.
 
 Listen to the result with Spotify's own shuffle **off**.
@@ -19,7 +19,7 @@ Refresh tokens are AES-256-GCM encrypted at rest. Sessions are HMAC-signed cooki
 ```
 src/lib/shuffle.ts    seeded PRNG + Fisher–Yates (+ tests)
 src/lib/spotify.ts    OAuth + Web API client (429/Retry-After handling)
-src/lib/shuffler.ts   read playlist → shuffle → write copy / in place; history
+src/lib/shuffler.ts   read playlist → shuffle → write the [shuffled] copy; history
 src/lib/db.ts         users, schedules, runs
 src/app/api/*         auth, playlists, shuffle, schedules, cron
 src/app/Dashboard.tsx the UI

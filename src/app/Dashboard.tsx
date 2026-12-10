@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-type Mode = "copy" | "inplace";
-
 interface PlaylistView {
   id: string;
   name: string;
@@ -14,7 +12,6 @@ interface PlaylistView {
   owned: boolean;
   schedule?: {
     enabled: boolean;
-    mode: Mode;
     copyId: string | null;
     lastRunDate: string | null;
     lastSeed: string | null;
@@ -27,7 +24,6 @@ interface RunView {
   playlist_name: string;
   seed: string;
   trigger: "manual" | "daily";
-  mode: Mode;
   track_count: number;
   status: string;
   ran_at: number;
@@ -96,8 +92,8 @@ export default function Dashboard() {
 
       <main>
         <section className="hint">
-          <b>How to listen:</b> open a <span className="tag">· Shufflify</span> playlist in Spotify and play it with
-          Spotify’s shuffle <b>off</b>. The order is already random. Daily shuffles run once a day (around 06:00 UTC), each
+          <b>How to listen:</b> open a <span className="tag">[shuffled]</span> playlist in Spotify and play it with
+          Spotify’s shuffle <b>off</b>. The order is already random. Your original playlists are never changed. Daily shuffles run once a day (around 06:00 UTC), each
           with a new random seed.
         </section>
 
@@ -156,20 +152,18 @@ export default function Dashboard() {
 }
 
 function PlaylistCard({ p, onChanged }: { p: PlaylistView; onChanged: () => void }) {
-  const [mode, setMode] = useState<Mode>(p.schedule?.mode ?? "copy");
   const [seed, setSeed] = useState("");
   const [busy, setBusy] = useState<"shuffle" | "schedule" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string } | null>(null);
   const daily = !!p.schedule?.enabled;
 
   async function shuffleNow() {
-    if (mode === "inplace" && !confirm(`Rewrite “${p.name}” itself in a new order? Spotify will reset every song’s “date added”.`)) return;
     setBusy("shuffle");
     setMsg(null);
     const res = await fetch("/api/shuffle", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, mode, seed }),
+      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, seed }),
     });
     const json = await res.json().catch(() => ({}));
     setBusy(null);
@@ -182,20 +176,15 @@ function PlaylistCard({ p, onChanged }: { p: PlaylistView; onChanged: () => void
     onChanged();
   }
 
-  async function setDaily(enabled: boolean, m: Mode = mode) {
+  async function setDaily(enabled: boolean) {
     setBusy("schedule");
     await fetch("/api/schedules", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, mode: m, enabled }),
+      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, enabled }),
     });
     setBusy(null);
     onChanged();
-  }
-
-  function changeMode(m: Mode) {
-    setMode(m);
-    if (daily) setDaily(true, m);
   }
 
   return (
@@ -210,7 +199,7 @@ function PlaylistCard({ p, onChanged }: { p: PlaylistView; onChanged: () => void
           </span>
         </div>
         {p.schedule?.copyId && (
-          <a className="open" href={openUrl(p.schedule.copyId)} target="_blank" rel="noreferrer" title="Open the Shufflify copy">
+          <a className="open" href={openUrl(p.schedule.copyId)} target="_blank" rel="noreferrer" title={`Open “[shuffled] ${p.name}” in Spotify`}>
             ↗
           </a>
         )}
@@ -220,21 +209,9 @@ function PlaylistCard({ p, onChanged }: { p: PlaylistView; onChanged: () => void
         <p className="muted small">Spotify only lets apps read playlists you own or collaborate on.</p>
       ) : (
         <>
-          <div className="seg" role="radiogroup" aria-label="Where to write">
-            <button role="radio" aria-checked={mode === "copy"} className={mode === "copy" ? "sel" : ""} onClick={() => changeMode("copy")}>
-              Separate copy
-            </button>
-            <button
-              role="radio"
-              aria-checked={mode === "inplace"}
-              className={mode === "inplace" ? "sel" : ""}
-              disabled={!p.owned}
-              title={p.owned ? "Reorders this playlist itself" : "Only for playlists you own"}
-              onClick={() => changeMode("inplace")}
-            >
-              In place
-            </button>
-          </div>
+          <p className="small muted">
+            Shuffles into <b>[shuffled] {p.name}</b>. The original stays as it is.
+          </p>
 
           <div className="row">
             <input className="seed" placeholder="Seed (random if blank)" value={seed} maxLength={64} onChange={(e) => setSeed(e.target.value)} />
@@ -304,7 +281,7 @@ function History({ runs }: { runs: RunView[] }) {
                     {r.seed}
                   </code>
                 </td>
-                <td>{r.trigger === "daily" ? "Daily" : "Manual"}{r.mode === "inplace" ? " · in place" : ""}</td>
+                <td>{r.trigger === "daily" ? "Daily" : "Manual"}</td>
                 <td>{r.track_count || "—"}</td>
                 <td className={r.status === "ok" ? "good" : "bad"}>{r.status === "ok" ? "✓" : r.status.replace(/^error: /, "")}</td>
               </tr>

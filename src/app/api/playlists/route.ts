@@ -17,7 +17,7 @@ export async function GET() {
       // Daily shuffles stop when Spotify's 6-month refresh token dies; the UI nudges a re-login before then.
       user: { id: user.id, name: user.display_name, reconnectBy: user.authorized_at + REFRESH_TOKEN_LIFETIME_MS },
       playlists: playlists
-        .filter((p) => p && !copies.has(p.id)) // hide our own "· Shufflify" copies
+        .filter((p) => p && !copies.has(p.id)) // hide our own "[shuffled]" copies
         .map((p) => {
           const s = schedules.find((x) => x.playlist_id === p.id);
           return {
@@ -31,7 +31,6 @@ export async function GET() {
             owned: p.owner.id === user.id,
             schedule: s && {
               enabled: !!s.enabled,
-              mode: s.mode,
               copyId: s.target_playlist_id,
               lastRunDate: s.last_run_date,
               lastSeed: s.last_seed,

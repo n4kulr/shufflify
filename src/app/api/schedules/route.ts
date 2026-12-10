@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { upsertSchedule } from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
 
-/** Turn the daily shuffle on/off for a playlist and pick where it writes. */
+/** Turn the daily shuffle on/off for a playlist. */
 export async function PUT(req: NextRequest) {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
@@ -13,6 +13,6 @@ export async function PUT(req: NextRequest) {
   if (!/^[A-Za-z0-9]{10,40}$/.test(playlistId) || !playlistName || typeof body?.enabled !== "boolean")
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
 
-  await upsertSchedule(userId, playlistId, playlistName, body.mode === "inplace" ? "inplace" : "copy", body.enabled);
+  await upsertSchedule(userId, playlistId, playlistName, body.enabled);
   return NextResponse.json({ ok: true });
 }

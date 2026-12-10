@@ -27,7 +27,7 @@ function fakeSpotify(opts: { localFiles?: number } = {}) {
   const playlists: Record<string, string[]> = { [SRC]: uris };
   const mine = [{ id: SRC, name: "Src", owner: { id: "u1" }, collaborative: false, items: { total: N } }];
   const calls: string[] = [];
-  let created = 0;
+  const created: { id: string; name: string }[] = [];
 
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -39,7 +39,8 @@ function fakeSpotify(opts: { localFiles?: number } = {}) {
 
     if (url.pathname === "/v1/me/playlists" && method === "GET") return json({ items: mine, next: null, total: mine.length });
     if (url.pathname === "/v1/me/playlists" && method === "POST") {
-      const id = `copy${++created}`.padEnd(22, "0");
+      const id = `copy${created.length + 1}`.padEnd(22, "0");
+      created.push({ id, name: body.name });
       playlists[id] = [];
       mine.push({ id, name: body.name, owner: { id: "u1" }, collaborative: false, items: { total: 0 } });
       return json({ id }, 201);
@@ -67,7 +68,7 @@ function fakeSpotify(opts: { localFiles?: number } = {}) {
     throw new Error(`unexpected ${method} ${url}`);
   });
 
-  return { playlists, calls };
+  return { playlists, calls, created };
 }
 
 beforeAll(async () => {
@@ -83,7 +84,7 @@ beforeAll(async () => {
 describe("runAndRecord", () => {
   it("writes the seeded order to a copy, then reuses that copy", async () => {
     const sp = fakeSpotify();
-    const req = { userId: "u1", playlistId: SRC, playlistName: "Src", mode: "copy" as const, seed: "abcd-efgh", trigger: "manual" as const };
+    const req = { userId: "u1", playlistId: SRC, playlistName: "Src", seed: "abcd-efgh", trigger: "manual" as const };
 
     const first = await runAndRecord(req);
     expect(first.ok).toBe(true);
@@ -92,26 +93,30 @@ describe("runAndRecord", () => {
     expect(copyId).not.toBe(SRC);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "abcd-efgh"));
     expect(sp.playlists[SRC]).toEqual(uris); // original untouched
+    expect(sp.created[0].name).toBe("[shuffled] Src");
 
     const second = await runAndRecord({ ...req, seed: "zzzz-zzzz" });
     expect(second.ok && second.result.targetPlaylistId).toBe(copyId);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "zzzz-zzzz"));
     expect(sp.calls.filter((c) => c === "POST /v1/me/playlists")).toHaveLength(1);
+    // Nothing but reads ever hit the original playlist.
+    expect(sp.calls.filter((c) => c.includes(SRC) && !c.startsWith("GET"))).toEqual([]);
     expect((await db.recentRuns("u1")).map((r) => r.seed)).toEqual(["zzzz-zzzz", "abcd-efgh"]);
   });
 
-  it("refuses in-place shuffles that would drop local files", async () => {
+  it("skips local files in the copy and leaves the original alone", async () => {
     const sp = fakeSpotify({ localFiles: 3 });
-    const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", mode: "inplace", seed: "s", trigger: "manual" });
-    expect(r.ok).toBe(false);
+    const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "s", trigger: "manual" });
+    expect(r.ok && r.result.trackCount).toBe(N - 3);
+    expect(r.ok && r.result.skipped).toBe(3);
     expect(sp.playlists[SRC]).toEqual(uris);
   });
 
   it("daily runs mark the schedule done for today", async () => {
     fakeSpotify();
-    await db.upsertSchedule("u1", SRC, "Src", "inplace", true);
+    await db.upsertSchedule("u1", SRC, "Src", true);
     expect(await db.dueSchedules(new Date().toISOString().slice(0, 10), 10)).toHaveLength(1);
-    const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", mode: "inplace", seed: "day1", trigger: "daily" });
+    const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "day1", trigger: "daily" });
     expect(r.ok).toBe(true);
     expect(await db.dueSchedules(new Date().toISOString().slice(0, 10), 10)).toHaveLength(0);
   });

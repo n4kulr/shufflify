@@ -1,4 +1,4 @@
-import { ensureSchedule, getSchedule, logRun, markScheduleRun, setTargetPlaylist, type Mode } from "./db";
+import { ensureSchedule, getSchedule, logRun, markScheduleRun, setTargetPlaylist } from "./db";
 import { shuffle } from "./shuffle";
 import {
   accessTokenFor,
@@ -14,7 +14,6 @@ export interface ShuffleRequest {
   userId: string;
   playlistId: string;
   playlistName: string;
-  mode: Mode;
   seed: string;
   trigger: "manual" | "daily";
 }
@@ -30,43 +29,44 @@ export class ShuffleRefused extends Error {}
 
 export const todayUtc = () => new Date().toISOString().slice(0, 10);
 
-const copyName = (name: string) => `${name} · Shufflify`;
+export const copyName = (name: string) => `[shuffled] ${name}`;
 const description = (name: string, seed: string) =>
   `“${name}”, truly shuffled by Shufflify. Seed: ${seed} (${todayUtc()}). Play with shuffle OFF.`;
 
 /**
- * Read the source playlist, Fisher–Yates shuffle it with `seed`, and write the result either
- * to the user's "<name> · Shufflify" copy (created on demand) or back over the original.
+ * Read the source playlist, Fisher–Yates shuffle it with `seed`, and write the result to the
+ * user's "[shuffled] <name>" copy (created on first use). The source playlist is only ever read.
  */
 export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   const token = await accessTokenFor(req.userId);
   const entries = await getPlaylistEntries(token, req.playlistId);
-  const local = entries.filter((e) => e.isLocal).length;
+  // Local files can't be added by apps, and removed/unavailable rows have no URI: both are skipped.
   const uris = entries.filter((e) => !e.isLocal && e.uri).map((e) => e.uri!);
   const skipped = entries.length - uris.length;
 
   if (uris.length === 0) throw new ShuffleRefused("This playlist has no shufflable tracks.");
-  if (req.mode === "inplace" && local > 0)
-    throw new ShuffleRefused(
-      `This playlist has ${local} local file(s), which Spotify doesn't let apps re-add. Use “separate copy” mode so they aren't lost.`,
-    );
 
   const shuffled = shuffle(uris, req.seed);
-  let targetId = req.playlistId;
+  let targetId: string;
 
-  if (req.mode === "copy") {
-    await ensureSchedule(req.userId, req.playlistId, req.playlistName, req.mode);
-    const existing = (await getSchedule(req.userId, req.playlistId))?.target_playlist_id;
-    // If the user deleted (unfollowed) our copy, make a fresh one instead of writing into the void.
-    const stillThere = existing && (await getMyPlaylists(token)).some((p) => p.id === existing);
-    if (stillThere) {
-      targetId = existing;
-      await updatePlaylistDetails(token, targetId, { description: description(req.playlistName, req.seed) });
-    } else {
-      targetId = (await createPlaylist(token, copyName(req.playlistName), description(req.playlistName, req.seed))).id;
-      await setTargetPlaylist(req.userId, req.playlistId, targetId);
-    }
+  await ensureSchedule(req.userId, req.playlistId, req.playlistName);
+  const existing = (await getSchedule(req.userId, req.playlistId))?.target_playlist_id;
+  // If the user deleted (unfollowed) the copy, make a fresh one instead of writing into the void.
+  const stillThere = existing && (await getMyPlaylists(token)).some((p) => p.id === existing);
+  if (stillThere) {
+    targetId = existing;
+    // Keep the copy's name in sync if the original was renamed.
+    await updatePlaylistDetails(token, targetId, {
+      name: copyName(req.playlistName),
+      description: description(req.playlistName, req.seed),
+    });
+  } else {
+    targetId = (await createPlaylist(token, copyName(req.playlistName), description(req.playlistName, req.seed))).id;
+    await setTargetPlaylist(req.userId, req.playlistId, targetId);
   }
+
+  // Hard guarantee: never overwrite the original.
+  if (targetId === req.playlistId) throw new Error("Refusing to write to the original playlist.");
 
   await replacePlaylistItems(token, targetId, shuffled);
   return { trackCount: shuffled.length, skipped, targetPlaylistId: targetId, seed: req.seed };
@@ -96,5 +96,4 @@ const base = (r: ShuffleRequest) => ({
   playlist_name: r.playlistName,
   seed: r.seed,
   trigger: r.trigger,
-  mode: r.mode,
 });

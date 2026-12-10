@@ -1,8 +1,6 @@
 import { createClient, type Client } from "@libsql/client";
 import { env } from "./env";
 
-export type Mode = "copy" | "inplace";
-
 export interface User {
   id: string;
   display_name: string;
@@ -16,7 +14,6 @@ export interface Schedule {
   user_id: string;
   playlist_id: string;
   playlist_name: string;
-  mode: Mode;
   target_playlist_id: string | null;
   enabled: number;
   last_run_date: string | null;
@@ -30,7 +27,6 @@ export interface Run {
   playlist_name: string;
   seed: string;
   trigger: "manual" | "daily";
-  mode: Mode;
   track_count: number;
   status: string;
   ran_at: number;
@@ -50,7 +46,7 @@ const SCHEMA = [
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     playlist_id TEXT NOT NULL,
     playlist_name TEXT NOT NULL,
-    mode TEXT NOT NULL CHECK (mode IN ('copy','inplace')),
+    mode TEXT NOT NULL DEFAULT 'copy', -- legacy: Shufflify only writes to copies now
     target_playlist_id TEXT,
     enabled INTEGER NOT NULL DEFAULT 1,
     last_run_date TEXT,
@@ -65,7 +61,7 @@ const SCHEMA = [
     playlist_name TEXT NOT NULL,
     seed TEXT NOT NULL,
     trigger TEXT NOT NULL,
-    mode TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'copy', -- legacy
     track_count INTEGER NOT NULL,
     status TEXT NOT NULL,
     ran_at INTEGER NOT NULL
@@ -125,18 +121,18 @@ export const listSchedules = (userId: string) =>
 export const getSchedule = async (userId: string, playlistId: string) =>
   (await all<Schedule>(`SELECT * FROM schedules WHERE user_id = ? AND playlist_id = ?`, [userId, playlistId]))[0];
 
-export async function upsertSchedule(userId: string, playlistId: string, playlistName: string, mode: Mode, enabled: boolean) {
+export async function upsertSchedule(userId: string, playlistId: string, playlistName: string, enabled: boolean) {
   await run(
-    `INSERT INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, 'copy', ?)
      ON CONFLICT(user_id, playlist_id) DO UPDATE SET playlist_name = excluded.playlist_name,
-       mode = excluded.mode, enabled = excluded.enabled`,
-    [userId, playlistId, playlistName, mode, enabled ? 1 : 0],
+       mode = 'copy', enabled = excluded.enabled`,
+    [userId, playlistId, playlistName, enabled ? 1 : 0],
   );
 }
 
-/** Create a (disabled) schedule row if none exists, so a manual copy-mode shuffle remembers its target. */
-export const ensureSchedule = (userId: string, playlistId: string, playlistName: string, mode: Mode) =>
-  run(`INSERT OR IGNORE INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, ?, 0)`, [userId, playlistId, playlistName, mode]);
+/** Create a (disabled) schedule row if none exists, so a manual shuffle remembers its copy. */
+export const ensureSchedule = (userId: string, playlistId: string, playlistName: string) =>
+  run(`INSERT OR IGNORE INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, 'copy', 0)`, [userId, playlistId, playlistName]);
 
 export const setTargetPlaylist = (userId: string, playlistId: string, targetId: string) =>
   run(`UPDATE schedules SET target_playlist_id = ? WHERE user_id = ? AND playlist_id = ?`, [targetId, userId, playlistId]);
@@ -155,8 +151,8 @@ export const dueSchedules = (date: string, limit: number) =>
 
 export const logRun = (userId: string, r: Omit<Run, "id" | "ran_at">) =>
   run(
-    `INSERT INTO runs (user_id, playlist_id, playlist_name, seed, trigger, mode, track_count, status, ran_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [userId, r.playlist_id, r.playlist_name, r.seed, r.trigger, r.mode, r.track_count, r.status, Date.now()],
+    `INSERT INTO runs (user_id, playlist_id, playlist_name, seed, trigger, mode, track_count, status, ran_at) VALUES (?, ?, ?, ?, ?, 'copy', ?, ?, ?)`,
+    [userId, r.playlist_id, r.playlist_name, r.seed, r.trigger, r.track_count, r.status, Date.now()],
   );
 
 export const recentRuns = (userId: string, limit = 20) =>

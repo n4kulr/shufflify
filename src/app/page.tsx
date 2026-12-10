@@ -33,7 +33,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           <b>Shuffle.</b> Every order is equally likely. Each shuffle has a seed you can replay.
         </li>
         <li>
-          <b>Listen with shuffle off.</b> Play the “· Shufflify” copy front to back.
+          <b>Listen with shuffle off.</b> Shufflify makes a “[shuffled]” copy of your playlist and leaves the original untouched. Play the copy front to back.
         </li>
       </ol>
       <p className="fine">

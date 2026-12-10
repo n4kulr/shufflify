@@ -33,7 +33,6 @@ export async function GET(req: NextRequest) {
         userId: s.user_id,
         playlistId: s.playlist_id,
         playlistName: s.playlist_name,
-        mode: s.mode,
         seed: newSeed(),
         trigger: "daily",
       });
