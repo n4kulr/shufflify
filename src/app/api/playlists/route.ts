@@ -23,7 +23,7 @@ export async function GET() {
           return {
             id: p.id,
             name: p.name,
-            image: p.images?.at(-1)?.url ?? p.images?.[0]?.url ?? null,
+            image: p.images?.[0]?.url ?? null, // largest first; covers render big in grid view
             total: playlistTotal(p),
             owner: p.owner.display_name || p.owner.id,
             // Dev-mode apps can only read items of playlists you own or collaborate on.
