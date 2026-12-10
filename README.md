@@ -1,0 +1,72 @@
+# Shufflify
+
+A truly random, seeded shuffle for your Spotify playlists. It can reshuffle them automatically every day.
+
+- **True shuffle:** Fisher–Yates driven by a seeded PRNG (SHA-256 → sfc32), so every order is equally likely.
+- **Seeds:** each shuffle has a seed like `k3f9-x2pq`. Type a seed into a playlist's seed box to replay that exact order.
+- **Two output modes:**
+  - **Separate copy** (default): writes to a private `<name> · Shufflify` playlist and leaves your original untouched.
+  - **In place:** rewrites the original. Spotify resets every song's "date added". Shufflify refuses this mode for playlists that contain local files, because apps can't re-add them.
+- **Daily:** turn on "Reshuffle every day" and a cron job gives the playlist a fresh random seed once a day.
+
+Listen to the result with Spotify's own shuffle **off**.
+
+## Stack
+
+Next.js (App Router) on Vercel, libSQL (a local SQLite file in dev, Turso in production), and Vercel Cron.
+Refresh tokens are AES-256-GCM encrypted at rest. Sessions are HMAC-signed cookies.
+
+```
+src/lib/shuffle.ts    seeded PRNG + Fisher–Yates (+ tests)
+src/lib/spotify.ts    OAuth + Web API client (429/Retry-After handling)
+src/lib/shuffler.ts   read playlist → shuffle → write copy / in place; history
+src/lib/db.ts         users, schedules, runs
+src/app/api/*         auth, playlists, shuffle, schedules, cron
+src/app/Dashboard.tsx the UI
+```
+
+## 1. Create the Spotify app
+
+1. Go to https://developer.spotify.com/dashboard and click **Create app**. Under APIs used, choose **Web API**.
+2. Add the redirect URIs:
+   - `http://127.0.0.1:3000/api/auth/callback` for local dev. Spotify does not accept `localhost`; use the loopback IP.
+   - `https://<your-domain>/api/auth/callback` for production.
+3. Copy the **Client ID** and **Client secret**.
+4. Under **User Management**, add the Spotify account email of everyone who will use the app, including yourself.
+
+> **Spotify Personal tier limits** (this tier was called "Development Mode" before December 2026):
+> - The app owner needs Spotify Premium.
+> - Besides the owner, only **5 allowlisted users** can use the app. Someone who isn't on the list can still log in, but their API calls fail with a 403.
+> - Apps can read only the playlists you **own or collaborate on**. To shuffle someone else's playlist, first copy its songs into a playlist of your own.
+> - Spotify **refresh tokens expire 6 months after login**, no matter how often they're used. After that the daily shuffle stops
+>   until you log in again. The dashboard warns you two weeks ahead.
+>
+> To open Shufflify to more people you need the **Business tier**. As of December 2026, any registered business with a public product can apply.
+> Applicants go through business verification (KYB) and app review.
+
+## 2. Run locally
+
+```bash
+cp .env.example .env.local   # fill in SPOTIFY_CLIENT_ID / SECRET, APP_SECRET (openssl rand -base64 48)
+npm install
+npm run dev -- -H 127.0.0.1  # open http://127.0.0.1:3000
+npm test
+```
+
+Locally the data lives in `./shufflify.db`. To trigger the daily job by hand:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron
+```
+
+## 3. Deploy (Vercel + Turso)
+
+1. Create a Turso database: `turso db create shufflify`, then `turso db show --url shufflify` and `turso db tokens create shufflify`.
+   You can also add Turso through the Vercel Marketplace.
+2. Push this repo to GitHub and import it in Vercel.
+3. Set these environment variables: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `APP_URL=https://<your-domain>`,
+   `APP_SECRET`, `DATABASE_URL=libsql://…`, `DATABASE_AUTH_TOKEN`, `CRON_SECRET`.
+4. Add the production redirect URI in the Spotify dashboard.
+
+`vercel.json` runs `/api/cron` daily at 06:00 UTC. Vercel's Hobby plan allows one run a day, which is all this needs. Each run works
+through as many due playlists as it can in 5 minutes. Playlists it doesn't reach are picked up on the next run.

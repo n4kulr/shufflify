@@ -1,0 +1,118 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+// Fresh on-disk DB + config before any module reads env().
+const dir = mkdtempSync(path.join(tmpdir(), "shufflify-test-"));
+Object.assign(process.env, {
+  SPOTIFY_CLIENT_ID: "cid",
+  SPOTIFY_CLIENT_SECRET: "csecret",
+  APP_URL: "http://127.0.0.1:3000",
+  APP_SECRET: "x".repeat(40),
+  DATABASE_URL: `file:${path.join(dir, "t.db")}`,
+});
+
+const { encrypt } = await import("./crypto");
+const db = await import("./db");
+const { runAndRecord } = await import("./shuffler");
+const { shuffle } = await import("./shuffle");
+
+const SRC = "srcPlaylist0000000000";
+const N = 237;
+const uris = Array.from({ length: N }, (_, i) => `spotify:track:t${String(i).padStart(21, "0")}`);
+
+/** Minimal fake of the Spotify endpoints Shufflify touches. */
+function fakeSpotify(opts: { localFiles?: number } = {}) {
+  const playlists: Record<string, string[]> = { [SRC]: uris };
+  const mine = [{ id: SRC, name: "Src", owner: { id: "u1" }, collaborative: false, items: { total: N } }];
+  const calls: string[] = [];
+  let created = 0;
+
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    const method = init?.method ?? "GET";
+    calls.push(`${method} ${url.pathname}`);
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+
+    if (url.pathname === "/v1/me/playlists" && method === "GET") return json({ items: mine, next: null, total: mine.length });
+    if (url.pathname === "/v1/me/playlists" && method === "POST") {
+      const id = `copy${++created}`.padEnd(22, "0");
+      playlists[id] = [];
+      mine.push({ id, name: body.name, owner: { id: "u1" }, collaborative: false, items: { total: 0 } });
+      return json({ id }, 201);
+    }
+    const m = url.pathname.match(/^\/v1\/playlists\/(\w+)(\/items)?$/);
+    if (m) {
+      const [, id, items] = m;
+      if (!items) return json({}); // PUT details
+      if (method === "GET") {
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        const limit = Number(url.searchParams.get("limit"));
+        const rows = playlists[id].slice(offset, offset + limit).map((uri, i) =>
+          i + offset < (opts.localFiles ?? 0)
+            ? { is_local: true, item: { uri: "spotify:local:a:b:c:1", is_local: true }, track: true }
+            : { is_local: false, item: { uri }, track: true },
+        );
+        const next = offset + limit < playlists[id].length ? `https://api.spotify.com/v1/playlists/${id}/items?offset=${offset + limit}&limit=${limit}` : null;
+        return json({ items: rows, next, total: playlists[id].length });
+      }
+      expect(body.uris.length).toBeLessThanOrEqual(100);
+      if (method === "PUT") playlists[id] = [...body.uris];
+      if (method === "POST") playlists[id].push(...body.uris);
+      return json({ snapshot_id: "s" }, 201);
+    }
+    throw new Error(`unexpected ${method} ${url}`);
+  });
+
+  return { playlists, calls };
+}
+
+beforeAll(async () => {
+  await db.upsertUser({
+    id: "u1",
+    display_name: "Test",
+    refresh_token_enc: encrypt("refresh"),
+    access_token: "access",
+    access_expires_at: Date.now() + 3600_000,
+  });
+});
+
+describe("runAndRecord", () => {
+  it("writes the seeded order to a copy, then reuses that copy", async () => {
+    const sp = fakeSpotify();
+    const req = { userId: "u1", playlistId: SRC, playlistName: "Src", mode: "copy" as const, seed: "abcd-efgh", trigger: "manual" as const };
+
+    const first = await runAndRecord(req);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const copyId = first.result.targetPlaylistId;
+    expect(copyId).not.toBe(SRC);
+    expect(sp.playlists[copyId]).toEqual(shuffle(uris, "abcd-efgh"));
+    expect(sp.playlists[SRC]).toEqual(uris); // original untouched
+
+    const second = await runAndRecord({ ...req, seed: "zzzz-zzzz" });
+    expect(second.ok && second.result.targetPlaylistId).toBe(copyId);
+    expect(sp.playlists[copyId]).toEqual(shuffle(uris, "zzzz-zzzz"));
+    expect(sp.calls.filter((c) => c === "POST /v1/me/playlists")).toHaveLength(1);
+    expect((await db.recentRuns("u1")).map((r) => r.seed)).toEqual(["zzzz-zzzz", "abcd-efgh"]);
+  });
+
+  it("refuses in-place shuffles that would drop local files", async () => {
+    const sp = fakeSpotify({ localFiles: 3 });
+    const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", mode: "inplace", seed: "s", trigger: "manual" });
+    expect(r.ok).toBe(false);
+    expect(sp.playlists[SRC]).toEqual(uris);
+  });
+
+  it("daily runs mark the schedule done for today", async () => {
+    fakeSpotify();
+    await db.upsertSchedule("u1", SRC, "Src", "inplace", true);
+    expect(await db.dueSchedules(new Date().toISOString().slice(0, 10), 10)).toHaveLength(1);
+    const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", mode: "inplace", seed: "day1", trigger: "daily" });
+    expect(r.ok).toBe(true);
+    expect(await db.dueSchedules(new Date().toISOString().slice(0, 10), 10)).toHaveLength(0);
+  });
+});

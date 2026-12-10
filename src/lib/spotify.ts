@@ -1,0 +1,186 @@
+import { decrypt, encrypt } from "./crypto";
+import { getUser, saveTokens, type User } from "./db";
+import { env, redirectUri } from "./env";
+
+const ACCOUNTS = "https://accounts.spotify.com";
+const API = "https://api.spotify.com/v1";
+
+export const SCOPES = [
+  "playlist-read-private",
+  "playlist-read-collaborative",
+  "playlist-modify-private",
+  "playlist-modify-public",
+];
+
+export class SpotifyError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The user revoked access or the refresh token expired (Spotify caps them at 6 months); they must log in again. */
+export class ReauthRequired extends Error {}
+
+/** Spotify's account-wide quota is used up. Must not be retried until Retry-After passes. */
+export class QuotaExceeded extends Error {}
+
+/** Spotify refresh tokens die 180 days after the user's original authorization, regardless of use. */
+export const REFRESH_TOKEN_LIFETIME_MS = 180 * 24 * 60 * 60 * 1000;
+
+// ── OAuth ────────────────────────────────────────────────────────────────
+
+export function authorizeUrl(state: string): string {
+  const q = new URLSearchParams({
+    response_type: "code",
+    client_id: env().SPOTIFY_CLIENT_ID,
+    scope: SCOPES.join(" "),
+    redirect_uri: redirectUri(),
+    state,
+  });
+  return `${ACCOUNTS}/authorize?${q}`;
+}
+
+interface TokenResponse {
+  access_token: string;
+  refresh_token?: string;
+  expires_in: number;
+}
+
+async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
+  const basic = Buffer.from(`${env().SPOTIFY_CLIENT_ID}:${env().SPOTIFY_CLIENT_SECRET}`).toString("base64");
+  const res = await fetch(`${ACCOUNTS}/api/token`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(body),
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (json.error === "invalid_grant") throw new ReauthRequired("Spotify access expired or was revoked. Log in to Shufflify again.");
+    throw new SpotifyError(res.status, json.error_description ?? json.error ?? `token request failed (${res.status})`);
+  }
+  return json as TokenResponse;
+}
+
+export const exchangeCode = (code: string) =>
+  tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri() });
+
+/** A valid access token for the user, refreshing (and persisting any rotated refresh token) if needed. */
+export async function accessTokenFor(userOrId: User | string): Promise<string> {
+  const user = typeof userOrId === "string" ? await getUser(userOrId) : userOrId;
+  if (!user) throw new ReauthRequired("unknown user");
+  if (user.access_token && user.access_expires_at > Date.now() + 60_000) return user.access_token;
+
+  const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: decrypt(user.refresh_token_enc) });
+  const expiresAt = Date.now() + t.expires_in * 1000;
+  await saveTokens(user.id, t.access_token, expiresAt, t.refresh_token ? encrypt(t.refresh_token) : undefined);
+  user.access_token = t.access_token;
+  user.access_expires_at = expiresAt;
+  return t.access_token;
+}
+
+// ── Web API ──────────────────────────────────────────────────────────────
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function api<T = unknown>(token: string, method: string, pathOrUrl: string, body?: unknown): Promise<T> {
+  const url = pathOrUrl.startsWith("https://") ? pathOrUrl : `${API}${pathOrUrl}`;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(body !== undefined && { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+
+    if (res.status === 429) {
+      const json = await res.clone().json().catch(() => ({}));
+      if (json?.error?.reason === "QUOTA_EXCEEDED")
+        throw new QuotaExceeded("Spotify's API quota for this app is used up. Try again later.");
+    }
+    if ((res.status === 429 || res.status >= 500) && attempt < 4) {
+      const retryAfter = Number(res.headers.get("retry-after"));
+      await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** attempt);
+      continue;
+    }
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new SpotifyError(res.status, json?.error?.message ?? `${method} ${url} failed (${res.status})`);
+    }
+    return (res.status === 204 ? undefined : await res.json().catch(() => undefined)) as T;
+  }
+}
+
+interface Page<T> {
+  items: T[];
+  next: string | null;
+  total: number;
+}
+
+async function paginate<T>(token: string, firstPath: string): Promise<T[]> {
+  const out: T[] = [];
+  let next: string | null = firstPath;
+  while (next) {
+    const page: Page<T> = await api<Page<T>>(token, "GET", next);
+    out.push(...page.items);
+    next = page.next;
+  }
+  return out;
+}
+
+export interface Me {
+  id: string;
+  display_name: string | null;
+}
+
+export const getMe = (token: string) => api<Me>(token, "GET", "/me");
+
+export interface Playlist {
+  id: string;
+  name: string;
+  owner: { id: string; display_name?: string | null };
+  collaborative: boolean;
+  images?: { url: string; width?: number | null }[] | null;
+  /** Feb 2026 renamed `tracks` → `items` on simplified playlists; accept either. */
+  items?: { total: number } | null;
+  tracks?: { total: number } | null;
+}
+
+export const getMyPlaylists = (token: string) => paginate<Playlist>(token, "/me/playlists?limit=50");
+
+export const playlistTotal = (p: Playlist) => p.items?.total ?? p.tracks?.total ?? 0;
+
+export interface PlaylistEntry {
+  uri: string | null; // null for removed/unavailable rows
+  isLocal: boolean;
+}
+
+/** Every row of a playlist in its current order. */
+export async function getPlaylistEntries(token: string, playlistId: string): Promise<PlaylistEntry[]> {
+  type Obj = { uri?: string; is_local?: boolean } | null;
+  // Feb 2026: the row's object moved from `track` to `item` (`track` is deprecated and may be a boolean).
+  // `item` is null for removed/unavailable content.
+  type Row = { is_local?: boolean; item?: Obj; track?: Obj | boolean };
+  const rows = await paginate<Row>(token, `/playlists/${playlistId}/items?limit=100&additional_types=track,episode`);
+  return rows.map((r) => {
+    const obj = r.item ?? (typeof r.track === "object" ? r.track : null);
+    return { uri: obj?.uri ?? null, isLocal: Boolean(r.is_local || obj?.is_local) };
+  });
+}
+
+/** Overwrite a playlist's contents with `uris`, in order (100 per request). */
+export async function replacePlaylistItems(token: string, playlistId: string, uris: string[]) {
+  await api(token, "PUT", `/playlists/${playlistId}/items`, { uris: uris.slice(0, 100) });
+  for (let i = 100; i < uris.length; i += 100) {
+    await api(token, "POST", `/playlists/${playlistId}/items`, { uris: uris.slice(i, i + 100) });
+  }
+}
+
+export const createPlaylist = (token: string, name: string, description: string) =>
+  api<{ id: string }>(token, "POST", "/me/playlists", { name, description, public: false });
+
+export const updatePlaylistDetails = (token: string, playlistId: string, details: { name?: string; description?: string }) =>
+  api(token, "PUT", `/playlists/${playlistId}`, details);
