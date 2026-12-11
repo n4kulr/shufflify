@@ -159,14 +159,20 @@ code { font: 0.9em var(--mono); background: var(--card); border: 1.5px solid var
 
 /* three records that keep trading places */
 .vinyl-stack { position: relative; width: 230px; height: 166px; flex: none; }
-.vinyl-arcs { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; animation: arcs 1.2s ease-in-out infinite alternate; }
-@keyframes arcs { from { opacity: 0.35; } to { opacity: 0.9; } }
 .vinyl {
-  position: absolute; left: 0; top: 0; width: 116px; height: 116px; border-radius: 50%;
-  filter: drop-shadow(4px 4px 0 var(--ink));
+  position: absolute; left: 0; top: 0; width: 116px; height: 116px; cursor: grab; touch-action: none; user-select: none;
   animation: vinyl-shuffle 4.8s var(--pop) infinite; animation-delay: calc(var(--slot) * -1.6s);
 }
+.vinyl.free { animation: none; transition: scale 0.15s var(--pop); }
+.vinyl.grabbed { cursor: grabbing; scale: 1.08; }
+.vinyl-shadow { display: block; width: 100%; height: 100%; border-radius: 50%; filter: drop-shadow(4px 4px 0 var(--ink)); }
 .vinyl-disc { display: block; width: 100%; height: 100%; animation: spin 2.4s linear infinite; }
+.vinyl.grabbed .vinyl-disc { animation-duration: 0.8s; }
+.vinyl-arcs { /* viewBox is 1.28x the disc's, centred on it */
+  position: absolute; left: -14%; top: -14%; width: 128%; height: 128%; overflow: visible; pointer-events: none;
+  animation: arcs 1.2s ease-in-out infinite alternate;
+}
+@keyframes arcs { from { opacity: 0.35; } to { opacity: 0.95; } }
 @keyframes spin { to { rotate: 360deg; } }
 @keyframes vinyl-shuffle {
   0%, 22% { translate: 6px 44px; rotate: -10deg; z-index: 1; }
