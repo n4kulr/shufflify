@@ -1,8 +1,17 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 const LABELS = ["#c9a7ff", "#f4e842", "#ff6fb5"];
+
+/** The three places a record can sit: left (low), middle (raised, on top), right (low). */
+const SLOTS = [
+  { x: 6, y: 44, rot: -10, z: 1 },
+  { x: 57, y: 4, rot: 0, z: 3 },
+  { x: 108, y: 46, rot: 10, z: 2 },
+];
+const TICK_MS = 1600; // auto-shuffle step
+const RESUME_MS = 2500; // pause after the user lets go
 
 /** SVG arc on a circle of radius r, from angle a to b (degrees, clockwise from 3 o'clock). */
 function arc(r: number, a: number, b: number) {
@@ -38,59 +47,79 @@ function Record({ label }: { label: string }) {
   );
 }
 
-type Spot = { x: number; y: number; rot: number; z: number };
+const nearestSlot = (x: number) =>
+  SLOTS.reduce((best, s, i) => (Math.abs(s.x - x) < Math.abs(SLOTS[best].x - x) ? i : best), 0);
 
 /**
- * Three records that keep swapping places (being shuffled). Grab one to pull it out of the
- * loop: it follows the pointer and stays wherever it's dropped, still spinning.
+ * Three records that keep swapping places (being shuffled). Drag one sideways to put it in a
+ * different spot: the others slide over to make room, and it snaps in when you let go.
  */
 export default function VinylStack() {
+  // order[slot] = which record sits in that slot
+  const [order, setOrder] = useState([0, 1, 2]);
+  const [drag, setDrag] = useState<{ rec: number; x: number; y: number } | null>(null);
+  const grab = useRef<{ dx: number; dy: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ i: number; dx: number; dy: number } | null>(null);
-  const zTop = useRef(10);
-  const [spots, setSpots] = useState<(Spot | null)[]>([null, null, null]);
-  const [dragging, setDragging] = useState<number | null>(null);
+  const resumeAt = useRef(0);
 
-  function down(i: number, e: PointerEvent<HTMLSpanElement>) {
+  // Auto-shuffle: everyone moves one spot to the right; the rightmost wraps to the left.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => {
+      if (grab.current || Date.now() < resumeAt.current) return;
+      setOrder((o) => [o[2], o[0], o[1]]);
+    }, TICK_MS);
+    return () => clearInterval(t);
+  }, []);
+
+  function down(rec: number, e: PointerEvent<HTMLSpanElement>) {
+    e.currentTarget.setPointerCapture(e.pointerId);
     const box = boxRef.current!.getBoundingClientRect();
-    const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
-    // Freeze it exactly where the animation (or the last drop) had it, then follow the pointer.
-    const cs = getComputedStyle(el);
-    const [x = 0, y = 0] = cs.translate === "none" ? [] : cs.translate.split(" ").map(parseFloat);
-    const rot = cs.rotate === "none" ? 0 : parseFloat(cs.rotate);
-    drag.current = { i, dx: e.clientX - box.left - x, dy: e.clientY - box.top - y };
-    setSpots((s) => s.map((p, k) => (k === i ? { x, y, rot, z: ++zTop.current } : p)));
-    setDragging(i);
+    const s = SLOTS[order.indexOf(rec)];
+    grab.current = { dx: e.clientX - box.left - s.x, dy: e.clientY - box.top - s.y };
+    setDrag({ rec, x: s.x, y: s.y });
   }
 
   function move(e: PointerEvent<HTMLSpanElement>) {
-    const d = drag.current;
-    if (!d) return;
+    const g = grab.current;
+    if (!g || !drag) return;
     const box = boxRef.current!.getBoundingClientRect();
-    const size = e.currentTarget.offsetWidth;
-    // Keep it on screen.
-    const x = Math.min(Math.max(e.clientX - box.left - d.dx, -box.left), window.innerWidth - box.left - size);
-    const y = Math.min(Math.max(e.clientY - box.top - d.dy, -box.top), window.innerHeight - box.top - size);
-    setSpots((s) => s.map((p, k) => (k === d.i && p ? { ...p, x, y } : p)));
+    // Stay inside the three-record layout.
+    const x = Math.min(Math.max(e.clientX - box.left - g.dx, SLOTS[0].x - 14), SLOTS[2].x + 14);
+    const y = Math.min(Math.max(e.clientY - box.top - g.dy, -10), 56);
+    setDrag({ ...drag, x, y });
+    const to = nearestSlot(x);
+    if (order[to] !== drag.rec) {
+      setOrder((o) => {
+        const rest = o.filter((r) => r !== drag.rec);
+        rest.splice(to, 0, drag.rec);
+        return rest;
+      });
+    }
   }
 
   function up() {
-    drag.current = null;
-    setDragging(null);
+    grab.current = null;
+    resumeAt.current = Date.now() + RESUME_MS;
+    setDrag(null);
   }
 
   return (
     <div className="vinyl-stack" ref={boxRef}>
-      {LABELS.map((label, i) => {
-        const spot = spots[i];
-        const style = (spot ? { translate: `${spot.x}px ${spot.y}px`, rotate: `${spot.rot}deg`, zIndex: spot.z } : { "--slot": i }) as CSSProperties;
+      {LABELS.map((label, rec) => {
+        const slot = SLOTS[order.indexOf(rec)];
+        const held = drag?.rec === rec;
+        const style = {
+          translate: held ? `${drag.x}px ${drag.y}px` : `${slot.x}px ${slot.y}px`,
+          rotate: `${held ? 0 : slot.rot}deg`,
+          zIndex: held ? 10 : slot.z,
+        } as CSSProperties;
         return (
           <span
             key={label}
-            className={`vinyl${spot ? " free" : ""}${dragging === i ? " grabbed" : ""}`}
+            className={`vinyl${held ? " grabbed" : ""}`}
             style={style}
-            onPointerDown={(e) => down(i, e)}
+            onPointerDown={(e) => down(rec, e)}
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={up}
