@@ -7,7 +7,11 @@ import { accessTokenFor, getMyPlaylists, playlistTotal, ReauthRequired, REFRESH_
 export async function GET() {
   const userId = await getSessionUserId();
   const user = userId && (await getUser(userId));
-  if (!user) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+  if (!user) {
+    // A signed cookie for an account that no longer exists: drop it so the visitor is cleanly logged out.
+    if (userId) await clearSession();
+    return NextResponse.json({ error: "Your session ended. Log in again." }, { status: 401 });
+  }
 
   try {
     const token = await accessTokenFor(user);

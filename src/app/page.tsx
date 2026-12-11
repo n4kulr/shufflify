@@ -1,4 +1,4 @@
-import { getSessionUserId } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 import { Dymo, Note, Sparkle, Wordmark } from "./ui";
 import VinylStack from "./VinylStack";
 
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function Home({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   // Everyone starts here; signed-in users get "continue" instead of the login button.
-  const signedIn = !!(await getSessionUserId());
+  const signedIn = !!(await getSessionUser());
 
   return (
     <main className="landing">

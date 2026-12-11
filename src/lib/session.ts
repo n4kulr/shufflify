@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { sign, unsign } from "./crypto";
+import { getUser } from "./db";
 import { env } from "./env";
 
 const COOKIE = "shufflify_session";
@@ -25,6 +26,15 @@ export async function getSessionUserId(): Promise<string | null> {
   if (!value) return null;
   const [userId, expires] = value.split("|");
   return Number(expires) > Date.now() / 1000 ? userId : null;
+}
+
+/**
+ * The signed-in user's account, or null. A valid cookie isn't enough: the account may be gone
+ * (data deleted from another browser, or a database reset), and then the visitor is logged out.
+ */
+export async function getSessionUser() {
+  const id = await getSessionUserId();
+  return (id && (await getUser(id))) || null;
 }
 
 export async function clearSession() {
