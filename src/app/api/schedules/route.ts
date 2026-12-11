@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { upsertSchedule } from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
+import { resolveSource } from "@/lib/shuffler";
 
 /** Turn the daily shuffle on/off for a playlist. */
 export async function PUT(req: NextRequest) {
@@ -13,6 +14,8 @@ export async function PUT(req: NextRequest) {
   if (!/^[A-Za-z0-9]{10,40}$/.test(playlistId) || !playlistName || typeof body?.enabled !== "boolean")
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
 
-  await upsertSchedule(userId, playlistId, playlistName, body.enabled);
+  // A "[shuffled]" copy's daily switch belongs to the playlist it was made from.
+  const src = await resolveSource(userId, playlistId, playlistName);
+  await upsertSchedule(userId, src.playlistId, src.playlistName, body.enabled);
   return NextResponse.json({ ok: true });
 }

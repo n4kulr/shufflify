@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
     return home(msg);
   }
 
-  const res = home();
+  const res = NextResponse.redirect(`${env().APP_URL}/app`);
   res.cookies.delete(STATE_COOKIE);
   return res;
 }

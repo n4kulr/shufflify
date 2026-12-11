@@ -23,9 +23,14 @@ const N = 237;
 const uris = Array.from({ length: N }, (_, i) => `spotify:track:t${String(i).padStart(21, "0")}`);
 
 /** Minimal fake of the Spotify endpoints Shufflify touches. */
-function fakeSpotify(opts: { localFiles?: number } = {}) {
+function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: string; uris: string[] }[] } = {}) {
   const playlists: Record<string, string[]> = { [SRC]: uris };
   const mine = [{ id: SRC, name: "Src", owner: { id: "u1" }, collaborative: false, items: { total: N } }];
+  for (const e of opts.extra ?? []) {
+    playlists[e.id] = [...e.uris];
+    mine.push({ id: e.id, name: e.name, owner: { id: "u1" }, collaborative: false, items: { total: e.uris.length } });
+  }
+  const details: Record<string, { name?: string; description?: string }> = {};
   const calls: string[] = [];
   const created: { id: string; name: string }[] = [];
 
@@ -48,7 +53,10 @@ function fakeSpotify(opts: { localFiles?: number } = {}) {
     const m = url.pathname.match(/^\/v1\/playlists\/(\w+)(\/items)?$/);
     if (m) {
       const [, id, items] = m;
-      if (!items) return json({}); // PUT details
+      if (!items) {
+        details[id] = body; // PUT details
+        return json({});
+      }
       if (method === "GET") {
         const offset = Number(url.searchParams.get("offset") ?? 0);
         const limit = Number(url.searchParams.get("limit"));
@@ -68,7 +76,7 @@ function fakeSpotify(opts: { localFiles?: number } = {}) {
     throw new Error(`unexpected ${method} ${url}`);
   });
 
-  return { playlists, calls, created };
+  return { playlists, calls, created, details };
 }
 
 beforeAll(async () => {
@@ -119,5 +127,54 @@ describe("runAndRecord", () => {
     const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "day1", trigger: "daily" });
     expect(r.ok).toBe(true);
     expect(await db.dueSchedules(new Date().toISOString().slice(0, 10), 10)).toHaveLength(0);
+  });
+});
+
+describe("already-shuffled playlists", () => {
+  const creates = (calls: string[]) => calls.filter((c) => c === "POST /v1/me/playlists").length;
+
+  it("picking a known copy reshuffles from the original into that same copy", async () => {
+    const sp = fakeSpotify();
+    const first = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "one", trigger: "manual" });
+    if (!first.ok) throw new Error(first.error);
+    const copyId = first.result.targetPlaylistId;
+
+    const again = await runAndRecord({ userId: "u1", playlistId: copyId, playlistName: "[shuffled] Src", seed: "two", trigger: "manual" });
+    expect(again.ok && again.result.targetPlaylistId).toBe(copyId);
+    expect(sp.playlists[copyId]).toEqual(shuffle(uris, "two"));
+    expect(sp.details[copyId].name).toBe("[shuffled] Src");
+    expect(sp.created.every((c) => !c.name.startsWith("[shuffled] [shuffled]"))).toBe(true);
+    expect(sp.playlists[SRC]).toEqual(uris);
+  });
+
+  it("an unlinked [shuffled] playlist is reshuffled in place", async () => {
+    const orphan = "orphan000000000000000";
+    const songs = uris.slice(0, 40);
+    const sp = fakeSpotify({ extra: [{ id: orphan, name: "[shuffled] Old Mix", uris: songs }] });
+
+    const r = await runAndRecord({ userId: "u1", playlistId: orphan, playlistName: "[shuffled] Old Mix", seed: "s1", trigger: "manual" });
+    expect(r.ok && r.result.targetPlaylistId).toBe(orphan);
+    expect(sp.playlists[orphan]).toEqual(shuffle(songs, "s1"));
+    expect(sp.details[orphan].name).toBeUndefined(); // no extra prefix
+    expect(creates(sp.calls)).toBe(0);
+  });
+
+  it("adopts a leftover [shuffled] copy instead of making a duplicate", async () => {
+    const src = "mixSource000000000000";
+    const leftover = "leftover0000000000000";
+    const songs = uris.slice(0, 25);
+    const sp = fakeSpotify({
+      extra: [
+        { id: src, name: "Mix", uris: songs },
+        { id: leftover, name: "[shuffled] Mix", uris: songs.slice(0, 3) },
+      ],
+    });
+
+    const r = await runAndRecord({ userId: "u1", playlistId: src, playlistName: "Mix", seed: "s2", trigger: "manual" });
+    expect(r.ok && r.result.targetPlaylistId).toBe(leftover);
+    expect(sp.playlists[leftover]).toEqual(shuffle(songs, "s2"));
+    expect(sp.playlists[src]).toEqual(songs);
+    expect(creates(sp.calls)).toBe(0);
+    expect((await db.getSchedule("u1", src))?.target_playlist_id).toBe(leftover);
   });
 });

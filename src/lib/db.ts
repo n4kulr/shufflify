@@ -134,6 +134,10 @@ export async function upsertSchedule(userId: string, playlistId: string, playlis
 export const ensureSchedule = (userId: string, playlistId: string, playlistName: string) =>
   run(`INSERT OR IGNORE INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, 'copy', 0)`, [userId, playlistId, playlistName]);
 
+/** The schedule whose "[shuffled]" copy is `targetId`, if any. */
+export const getScheduleByTarget = async (userId: string, targetId: string) =>
+  (await all<Schedule>(`SELECT * FROM schedules WHERE user_id = ? AND target_playlist_id = ?`, [userId, targetId]))[0];
+
 export const setTargetPlaylist = (userId: string, playlistId: string, targetId: string) =>
   run(`UPDATE schedules SET target_playlist_id = ? WHERE user_id = ? AND playlist_id = ?`, [targetId, userId, playlistId]);
 

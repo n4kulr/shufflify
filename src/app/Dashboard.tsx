@@ -11,6 +11,8 @@ interface PlaylistView {
   owner: string;
   readable: boolean;
   owned: boolean;
+  /** Set when this is a "[shuffled]" copy: the name of the playlist it came from. */
+  copyOf: string | null;
   schedule?: {
     enabled: boolean;
     copyId: string | null;
@@ -96,6 +98,8 @@ export default function Dashboard() {
       .sort((a, b) => Number(!!b.schedule?.enabled) - Number(!!a.schedule?.enabled));
   }, [data, query, showAll]);
 
+  const shuffledAlready = visible.filter((p) => p.copyOf);
+  const originals = visible.filter((p) => !p.copyOf);
   const hiddenCount = data ? data.playlists.filter((p) => !p.readable).length : 0;
   const selected = data?.playlists.find((p) => p.id === selectedId) ?? null;
   const selectedIndex = selected ? data!.playlists.indexOf(selected) : 0;
@@ -109,7 +113,9 @@ export default function Dashboard() {
   return (
     <div className="app">
       <header className="topbar">
-        <Wordmark />
+        <a href="/" className="home" aria-label="shufflify home">
+          <Wordmark />
+        </a>
         <label className="search">
           <svg viewBox="0 0 24 24" aria-hidden>
             <circle cx="10.5" cy="10.5" r="6.5" />
@@ -157,27 +163,21 @@ export default function Dashboard() {
         <>
           {visible.length === 0 && <p className="empty">nothing here ¯\_(ツ)_/¯</p>}
 
-          <ul className={`playlists ${view}`} key={view}>
-            {visible.map((p, i) => {
-              const k = data.playlists.indexOf(p);
-              return (
-                <li key={p.id} style={{ "--i": Math.min(i, 24), "--tilt": `${TILTS[k % TILTS.length]}deg` } as CSSProperties}>
-                  <button className={`tile${p.readable ? "" : " locked"}`} onClick={() => setSelectedId(p.id)}>
-                    {view === "grid" && <Tape tone={TAPES[k % TAPES.length]} className="top" />}
-                    <Cover p={p} />
-                    <span className="tile-text">
-                      <span className="tile-name">{p.name}</span>
-                      <span className="tile-meta">
-                        {p.total} tracks{!p.owned && ` · ${p.owner}`}
-                      </span>
-                    </span>
-                    {p.schedule?.enabled && <span className="stamp-badge">daily</span>}
-                    {!p.readable && <span className="stamp-badge red">locked</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {shuffledAlready.length > 0 && (
+            <section className="shelf">
+              <h2>
+                <span className="check">✓</span> shuffled already
+              </h2>
+              <PlaylistList items={shuffledAlready} all={data.playlists} view={view} onPick={setSelectedId} />
+            </section>
+          )}
+
+          {originals.length > 0 && (
+            <section className="shelf">
+              {shuffledAlready.length > 0 && <h2>originals</h2>}
+              <PlaylistList items={originals} all={data.playlists} view={view} onPick={setSelectedId} />
+            </section>
+          )}
 
           {hiddenCount > 0 && (
             <button className="link more" onClick={() => setShowAll((v) => !v)}>
@@ -203,6 +203,32 @@ export default function Dashboard() {
 
       {selected && <Panel key={selected.id} p={selected} tape={TAPES[selectedIndex % TAPES.length]} onClose={() => setSelectedId(null)} onChanged={load} />}
     </div>
+  );
+}
+
+function PlaylistList({ items, all, view, onPick }: { items: PlaylistView[]; all: PlaylistView[]; view: View; onPick: (id: string) => void }) {
+  return (
+    <ul className={`playlists ${view}`} key={view}>
+      {items.map((p, i) => {
+        const k = all.indexOf(p); // stable tape colour + tilt per playlist
+        return (
+          <li key={p.id} style={{ "--i": Math.min(i, 24), "--tilt": `${TILTS[k % TILTS.length]}deg` } as CSSProperties}>
+            <button className={`tile${p.readable ? "" : " locked"}`} onClick={() => onPick(p.id)}>
+              {view === "grid" && <Tape tone={TAPES[k % TAPES.length]} className="top" />}
+              <Cover p={p} />
+              <span className="tile-text">
+                <span className="tile-name">{p.name}</span>
+                <span className="tile-meta">
+                  {p.total} tracks{!p.owned && ` · ${p.owner}`}
+                </span>
+              </span>
+              {p.schedule?.enabled && <span className="stamp-badge">daily</span>}
+              {!p.readable && <span className="stamp-badge red">locked</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -333,11 +359,11 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
             </p>
           ) : (
             <>
-              <Dymo className="target">→ [shuffled] {p.name}</Dymo>
+              <Dymo className="target">{p.copyOf ? `↻ reshuffles this copy of ${p.copyOf}` : `→ [shuffled] ${p.name}`}</Dymo>
 
               <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
                 <ShuffleArrows className="btn-icon" />
-                {busy === "shuffle" ? "shuffling…" : "shuffle it"}
+                {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
               </button>
 
               {msg && (

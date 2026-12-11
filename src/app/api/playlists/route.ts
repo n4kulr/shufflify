@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser, listSchedules, recentRuns } from "@/lib/db";
 import { clearSession, getSessionUserId } from "@/lib/session";
+import { baseName, isCopyName } from "@/lib/shuffler";
 import { accessTokenFor, getMyPlaylists, playlistTotal, ReauthRequired, REFRESH_TOKEN_LIFETIME_MS } from "@/lib/spotify";
 
 export async function GET() {
@@ -11,15 +12,20 @@ export async function GET() {
   try {
     const token = await accessTokenFor(user);
     const [playlists, schedules, runs] = await Promise.all([getMyPlaylists(token), listSchedules(user.id), recentRuns(user.id)]);
-    const copies = new Set(schedules.map((s) => s.target_playlist_id).filter(Boolean));
+    // Our "[shuffled]" copies, keyed to the schedule of the playlist they were made from.
+    const parentOf = new Map(schedules.filter((s) => s.target_playlist_id).map((s) => [s.target_playlist_id!, s]));
 
     return NextResponse.json({
       // Daily shuffles stop when Spotify's 6-month refresh token dies; the UI nudges a re-login before then.
       user: { id: user.id, name: user.display_name, reconnectBy: user.authorized_at + REFRESH_TOKEN_LIFETIME_MS },
       playlists: playlists
-        .filter((p) => p && !copies.has(p.id)) // hide our own "[shuffled]" copies
+        .filter((p) => p)
         .map((p) => {
-          const s = schedules.find((x) => x.playlist_id === p.id);
+          const parent = parentOf.get(p.id);
+          const owned = p.owner.id === user.id;
+          const isCopy = !!parent || (owned && isCopyName(p.name));
+          // A copy shows (and toggles) its original's daily schedule; an unlinked copy has its own.
+          const s = parent ?? schedules.find((x) => x.playlist_id === p.id);
           return {
             id: p.id,
             name: p.name,
@@ -27,11 +33,12 @@ export async function GET() {
             total: playlistTotal(p),
             owner: p.owner.display_name || p.owner.id,
             // Dev-mode apps can only read items of playlists you own or collaborate on.
-            readable: p.owner.id === user.id || p.collaborative,
-            owned: p.owner.id === user.id,
+            readable: owned || p.collaborative,
+            owned,
+            copyOf: isCopy ? (parent?.playlist_name ?? baseName(p.name)) : null,
             schedule: s && {
               enabled: !!s.enabled,
-              copyId: s.target_playlist_id,
+              copyId: isCopy ? p.id : s.target_playlist_id,
               lastRunDate: s.last_run_date,
               lastSeed: s.last_seed,
               lastStatus: s.last_status,

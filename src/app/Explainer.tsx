@@ -1,97 +1,82 @@
+import type { CSSProperties } from "react";
 import { Tape } from "./ui";
 
-const C = { pink: "#ff6fb5", blue: "#4d8bff", yellow: "#f4e842", green: "#1ed760", lilac: "#c9a7ff" };
+const C = { pink: "#ff6fb5", blue: "#4d8bff", yellow: "#f4e842", green: "#1ed760", lilac: "#c9a7ff", red: "#ff4d3d" };
 type Tone = keyof typeof C;
 
-/** One track as a flat coloured bar with a note dot and a "title" line. */
-function Bar({ x, y, w = 92, tone, className }: { x: number; y: number; w?: number; tone: Tone; className?: string }) {
+/** Flat vinyl record: ink disc, two groove rings, coloured label. */
+function Record({ x, y, r = 19, tone, className, style }: { x: number; y: number; r?: number; tone: Tone; className?: string; style?: CSSProperties }) {
   return (
-    <g className={className} transform={`translate(${x} ${y})`}>
-      <rect width={w} height="16" rx="4" fill={C[tone]} stroke="var(--ink)" strokeWidth="2" />
-      <circle cx="9" cy="8" r="3" fill="var(--ink)" />
-      <path d={`M18 8h${w - 30}`} stroke="var(--ink)" strokeWidth="2.5" strokeLinecap="round" />
+    <g className={className} style={style} transform={`translate(${x} ${y})`}>
+      <g className="spin">
+        <circle r={r} fill="var(--ink)" />
+        <circle r={r * 0.78} fill="none" stroke="#3a3a3a" strokeWidth="1.2" />
+        <circle r={r * 0.6} fill="none" stroke="#3a3a3a" strokeWidth="1.2" />
+        <circle r={r * 0.42} fill={C[tone]} />
+        <path d={`M${-r * 0.42} 0a${r * 0.42} ${r * 0.42} 0 0 1 ${r * 0.42}-${r * 0.42}`} fill="none" stroke="#fff" strokeOpacity=".6" strokeWidth="2" />
+        <circle r={r * 0.1} fill="var(--paper)" />
+      </g>
     </g>
   );
 }
 
-const ORDER: Tone[] = ["pink", "blue", "yellow", "green", "lilac"];
-
-function PlaysFavorites() {
+/** 01: Spotify's shuffle keeps landing on the same stuff. */
+function Repeats() {
+  const row: Tone[] = ["pink", "blue", "pink", "blue"];
   return (
-    <svg viewBox="0 0 200 130" className="panel-art" aria-hidden>
-      {ORDER.map((t, i) => (
-        <Bar key={t} x={54} y={10 + i * 22} tone={t} className={i === 0 || i === 2 ? "fav" : "dim"} />
+    <svg viewBox="0 0 200 120" className="panel-art" aria-hidden>
+      {row.map((t, i) => (
+        <Record key={i} x={31 + i * 46} y={76} tone={t} className="hop" style={{ "--d": `${i * 0.18}s` } as CSSProperties} />
       ))}
-      {/* the same two tracks keep looping */}
-      <path className="loop" d="M50 18c-22 0-22 44 0 44" fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M44 56l7 6-7 6" fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path className="loop" d="M150 62c22 0 22-44 0-44" fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M156 12l-7 6 7 6" fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      {/* dizzy face */}
-      <g transform="translate(170 104)">
-        <circle r="14" fill="#fff" stroke="var(--ink)" strokeWidth="2" />
-        <path d="M-7-5l4 4m0-4l-4 4M3-5l4 4m0-4l-4 4" stroke="var(--ink)" strokeWidth="1.8" strokeLinecap="round" />
-        <path d="M-6 7c2-2 4 2 6 0s4-2 6 0" fill="none" stroke="var(--ink)" strokeWidth="1.8" strokeLinecap="round" />
+      {/* "again?" speech bubble over the repeat */}
+      <g className="bubble" transform="translate(112 8)">
+        <path d="M0 6a6 6 0 0 1 6-6h52a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H22l-10 9 2-9H6a6 6 0 0 1-6-6z" fill="#fff" stroke="var(--ink)" strokeWidth="2.2" strokeLinejoin="round" />
+        <text x="32" y="20" textAnchor="middle" className="svg-hand">
+          again?!
+        </text>
       </g>
     </svg>
   );
 }
 
-function ShuffleCopy() {
-  const scrambled: Tone[] = ["green", "pink", "lilac", "blue", "yellow"];
+/** 02: we roll a real random order into a separate copy. */
+function TrueShuffle() {
+  const row: Tone[] = ["yellow", "pink", "lilac", "green"];
   return (
-    <svg viewBox="0 0 200 130" className="panel-art" aria-hidden>
-      {ORDER.map((t, i) => (
-        <Bar key={t} x={6} y={22 + i * 19} w={56} tone={t} />
-      ))}
-      <g className="cross" fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <g stroke="var(--ink)" strokeWidth="9">
-          <path d="M68 54h4c9 0 11 22 20 22h6M96 70l6 6-6 6M68 76h4c9 0 11-22 20-22h6M96 48l6 6-6 6" />
-        </g>
-        <g stroke="var(--green)" strokeWidth="5">
-          <path d="M68 54h4c9 0 11 22 20 22h6M96 70l6 6-6 6M68 76h4c9 0 11-22 20-22h6M96 48l6 6-6 6" />
-        </g>
+    <svg viewBox="0 0 200 120" className="panel-art" aria-hidden>
+      <g className="die" transform="translate(84 4)">
+        <rect width="32" height="32" rx="7" fill="#fff" stroke="var(--ink)" strokeWidth="2.5" />
+        {[
+          [9, 9],
+          [23, 9],
+          [16, 16],
+          [9, 23],
+          [23, 23],
+        ].map(([cx, cy]) => (
+          <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="2.6" fill="var(--ink)" />
+        ))}
       </g>
-      <g className="die" transform="translate(74 4)">
-        <rect width="24" height="24" rx="5" fill="#fff" stroke="var(--ink)" strokeWidth="2" />
-        <circle cx="7" cy="7" r="2" fill="var(--ink)" />
-        <circle cx="17" cy="7" r="2" fill="var(--ink)" />
-        <circle cx="12" cy="12" r="2" fill="var(--ink)" />
-        <circle cx="7" cy="17" r="2" fill="var(--ink)" />
-        <circle cx="17" cy="17" r="2" fill="var(--ink)" />
-      </g>
-      <rect x="110" y="8" width="84" height="118" rx="6" fill="#fff" stroke="var(--ink)" strokeWidth="2" />
-      <text x="152" y="24" textAnchor="middle" className="svg-mono">
-        [shuffled]
-      </text>
-      {scrambled.map((t, i) => (
-        <Bar key={t} x={118} y={32 + i * 18} w={68} tone={t} className="drop" />
+      {row.map((t, i) => (
+        <Record key={t} x={31 + i * 46} y={84} tone={t} className="drop" style={{ "--d": `${0.5 + i * 0.12}s` } as CSSProperties} />
       ))}
     </svg>
   );
 }
 
+/** 03: hit play with shuffle switched off. */
 function ShuffleOff() {
   return (
-    <svg viewBox="0 0 200 130" className="panel-art" aria-hidden>
-      <rect x="40" y="6" width="120" height="26" rx="6" fill="#fff" stroke="var(--ink)" strokeWidth="2" />
-      <circle cx="56" cy="19" r="8" fill="var(--green)" stroke="var(--ink)" strokeWidth="2" />
-      <path d="M53.5 15v8l6-4z" fill="var(--ink)" />
-      <rect x="70" y="16" width="80" height="6" rx="3" fill="#e9e3d3" />
-      <rect className="progress" x="70" y="16" width="34" height="6" rx="3" fill="var(--ink)" />
-      {(["pink", "blue", "yellow"] as Tone[]).map((t, i) => (
-        <g key={t}>
-          <text x="40" y={56 + i * 26} textAnchor="middle" className="svg-mono big">
-            {i + 1}
-          </text>
-          <Bar x={52} y={44 + i * 26} w={86} tone={t} />
-        </g>
-      ))}
-      {/* shuffle icon, crossed out */}
-      <g transform="translate(150 60)">
-        <path d="M2 8h4c6 0 8 16 14 16h6M22 20l4 4-4 4M2 24h4c6 0 8-16 14-16h6M22 4l4 4-4 4" fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        <path className="slash" d="M-2 0l32 32M30 0L-2 32" stroke="var(--red)" strokeWidth="4" strokeLinecap="round" />
-        <text x="14" y="50" textAnchor="middle" className="svg-mono red">
+    <svg viewBox="0 0 200 120" className="panel-art" aria-hidden>
+      <g className="play" transform="translate(58 60)">
+        <circle r="30" fill="var(--green)" stroke="var(--ink)" strokeWidth="2.5" />
+        <path d="M-9-14v28l23-14z" fill="var(--ink)" strokeLinejoin="round" />
+      </g>
+      {/* shuffle switch, off */}
+      <g transform="translate(110 42)">
+        <rect width="74" height="36" rx="18" fill="#eae3d2" stroke="var(--ink)" strokeWidth="2.5" />
+        <circle className="knob" cx="18" cy="18" r="12" fill="#fff" stroke="var(--ink)" strokeWidth="2.2" />
+        <path d="M38 13h3c4 0 5 10 9 10h4M51 20l3 3-3 3M38 23h3c4 0 5-10 9-10h4M51 10l3 3-3 3" fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <text x="37" y="56" textAnchor="middle" className="svg-mono off">
           OFF
         </text>
       </g>
@@ -100,17 +85,17 @@ function ShuffleOff() {
 }
 
 const PANELS = [
-  { n: "01", tone: "pink", dot: "yellow", caption: "spotify plays favorites", Art: PlaysFavorites },
-  { n: "02", tone: "lilac", dot: "green", caption: "we shuffle a copy", Art: ShuffleCopy },
+  { n: "01", tone: "pink", dot: "yellow", caption: "spotify shuffle repeats stuff", Art: Repeats },
+  { n: "02", tone: "lilac", dot: "green", caption: "we shuffle a copy for real", Art: TrueShuffle },
   { n: "03", tone: "yellow", dot: "blue", caption: "play it with shuffle off", Art: ShuffleOff },
 ] as const;
 
-/** Three-panel comic strip: why Spotify's shuffle is meh, what we do, how to listen. */
+/** Three-panel comic strip: the problem, what we do, how to listen. */
 export default function Explainer() {
   return (
     <ol className="comic">
       {PANELS.map(({ n, tone, dot, caption, Art }, i) => (
-        <li key={n} className="comic-panel" style={{ "--i": i } as React.CSSProperties}>
+        <li key={n} className="comic-panel" style={{ "--i": i } as CSSProperties}>
           <Tape tone={tone} className="top" />
           <span className={`num ${dot}`}>{n}</span>
           <div className="comic-frame">
