@@ -114,7 +114,9 @@ function wobble(P: number, amp: number): Wobble {
     ],
     start: (rand() * 0.06 - 0.03) * P, // around the top-left corner
     over: 5 + rand() * 5,
-    drift: (rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 0.5) * amp, // the end lands just beside the start
+    // No drift: the waves repeat exactly once per lap, so the overlap retraces the start and the loop
+    // closes without a notch (a drifting end left a visible step where line and clip met).
+    drift: 0,
   };
 }
 
