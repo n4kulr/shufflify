@@ -46,7 +46,7 @@ const SCHEMA = [
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     playlist_id TEXT NOT NULL,
     playlist_name TEXT NOT NULL,
-    mode TEXT NOT NULL DEFAULT 'copy', -- legacy: Shufflify only writes to copies now
+    mode TEXT NOT NULL DEFAULT 'copy', -- legacy: Truffle only writes to copies now
     target_playlist_id TEXT,
     enabled INTEGER NOT NULL DEFAULT 1,
     last_run_date TEXT,
@@ -134,7 +134,7 @@ export async function upsertSchedule(userId: string, playlistId: string, playlis
 export const ensureSchedule = (userId: string, playlistId: string, playlistName: string) =>
   run(`INSERT OR IGNORE INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, 'copy', 0)`, [userId, playlistId, playlistName]);
 
-/** The schedule whose "[shuffled]" copy is `targetId`, if any. */
+/** The schedule whose shuffled copy is `targetId`, if any. */
 export const getScheduleByTarget = async (userId: string, targetId: string) =>
   (await all<Schedule>(`SELECT * FROM schedules WHERE user_id = ? AND target_playlist_id = ?`, [userId, targetId]))[0];
 

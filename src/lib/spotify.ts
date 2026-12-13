@@ -10,6 +10,7 @@ export const SCOPES = [
   "playlist-read-collaborative",
   "playlist-modify-private",
   "playlist-modify-public",
+  "ugc-image-upload", // the shuffled copy's cover
 ];
 
 export class SpotifyError extends Error {
@@ -59,7 +60,7 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenResponse
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (json.error === "invalid_grant") throw new ReauthRequired("Spotify access expired or was revoked. Log in to Shufflify again.");
+    if (json.error === "invalid_grant") throw new ReauthRequired("Spotify access expired or was revoked. Log in to Truffle again.");
     throw new SpotifyError(res.status, json.error_description ?? json.error ?? `token request failed (${res.status})`);
   }
   return json as TokenResponse;
@@ -184,3 +185,17 @@ export const createPlaylist = (token: string, name: string, description: string)
 
 export const updatePlaylistDetails = (token: string, playlistId: string, details: { name?: string; description?: string }) =>
   api(token, "PUT", `/playlists/${playlistId}`, details);
+
+/** Set a playlist's cover. `jpegBase64` must be a base64 JPEG of at most 256 KB. */
+export async function uploadPlaylistCover(token: string, playlistId: string, jpegBase64: string) {
+  const res = await fetch(`${API}/playlists/${playlistId}/images`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "image/jpeg" },
+    body: jpegBase64,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new SpotifyError(res.status, json?.error?.message ?? `cover upload failed (${res.status})`);
+  }
+}

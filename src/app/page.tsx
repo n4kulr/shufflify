@@ -1,5 +1,5 @@
 import { getSessionUser } from "@/lib/session";
-import { Dymo, Note, Sparkle, Wordmark } from "./ui";
+import { CoffeeRing, Dymo, Note, ScribbleArrow, ScribbleStar, Sparkle, Sticker, Wordmark } from "./ui";
 import VinylStack from "./VinylStack";
 
 export const dynamic = "force-dynamic";
@@ -17,13 +17,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         <Sparkle className="d1 yellow" />
         <Note className="d2 pink" />
         <Sparkle className="d3 green" />
+        <Sticker text="no algorithm · no faves · pure luck · " tone="pink" className="hero-sticker">
+          100%
+          <br />
+          random
+        </Sticker>
       </header>
+      <CoffeeRing className="landing-ring" />
+      <ScribbleStar className="landing-star" />
 
       {error && <p className="error">{error}</p>}
 
       <div className="cta-row">
         <VinylStack />
         <div className="cta">
+          <ScribbleArrow className="cta-arrow" />
           <a className="btn green lg" href={signedIn ? "/app" : "/api/auth/login"}>
             <svg viewBox="0 0 24 24" className="btn-icon" aria-hidden>
               <circle cx="12" cy="12" r="11" fill="var(--ink)" />

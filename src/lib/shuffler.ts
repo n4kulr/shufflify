@@ -1,4 +1,5 @@
 import { ensureSchedule, getSchedule, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
+import { shuffledCover } from "./cover";
 import { shuffle } from "./shuffle";
 import {
   accessTokenFor,
@@ -7,7 +8,9 @@ import {
   getPlaylistEntries,
   QuotaExceeded,
   replacePlaylistItems,
+  SpotifyError,
   updatePlaylistDetails,
+  uploadPlaylistCover,
 } from "./spotify";
 
 export interface ShuffleRequest {
@@ -23,25 +26,43 @@ export interface ShuffleResult {
   skipped: number;
   targetPlaylistId: string;
   seed: string;
+  /** The copy's tinted cover: set, skipped, or not allowed (logged in before covers needed the upload scope). */
+  cover: "set" | "skipped" | "noscope" | "failed";
 }
 
 export class ShuffleRefused extends Error {}
 
 export const todayUtc = () => new Date().toISOString().slice(0, 10);
 
-export const COPY_PREFIX = "[shuffled] ";
-export const copyName = (name: string) => `${COPY_PREFIX}${name}`;
-export const isCopyName = (name: string) => name.startsWith(COPY_PREFIX);
-/** "[shuffled] [shuffled] Mix" → "Mix". */
-export const baseName = (name: string) => {
-  while (isCopyName(name)) name = name.slice(COPY_PREFIX.length);
-  return name;
-};
-const description = (name: string, seed: string) =>
-  `“${name}”, truly shuffled by Shufflify. Seed: ${seed} (${todayUtc()}). Play with shuffle OFF.`;
+/** Copies are named "<original> 🔀". Older versions used a "[shuffled] " prefix; both are recognised. */
+export const COPY_MARK = " 🔀";
+const LEGACY_PREFIX = "[shuffled] ";
+export const copyName = (name: string) => `${baseName(name)}${COPY_MARK}`;
+export const isCopyName = (name: string) => name.startsWith(LEGACY_PREFIX) || name.endsWith(COPY_MARK);
+/** "[shuffled] Mix 🔀" → "Mix". */
+export function baseName(name: string) {
+  for (;;) {
+    if (name.startsWith(LEGACY_PREFIX)) name = name.slice(LEGACY_PREFIX.length);
+    else if (name.endsWith(COPY_MARK)) name = name.slice(0, -COPY_MARK.length);
+    else return name;
+  }
+}
+const description = (seed: string) => `Truly shuffled by Truffle. Play with shuffle OFF. Seed: ${seed} (${todayUtc()}).`;
+
+/** Best-effort: a cover problem never fails the shuffle itself. */
+async function setCover(token: string, playlistId: string, sourceImage: string | null): Promise<ShuffleResult["cover"]> {
+  try {
+    await uploadPlaylistCover(token, playlistId, await shuffledCover(sourceImage));
+    return "set";
+  } catch (e) {
+    if (e instanceof SpotifyError && (e.status === 401 || e.status === 403)) return "noscope";
+    console.warn("cover upload failed", e);
+    return "failed";
+  }
+}
 
 /**
- * Follow a "[shuffled]" copy back to the playlist it was made from, so picking a copy reshuffles
+ * Follow a shuffled copy back to the playlist it was made from, so picking a copy reshuffles
  * from its original instead of making a copy of the copy. Older versions could chain copies, so
  * this follows a few hops. Returns the input unchanged when it isn't a known copy.
  */
@@ -66,12 +87,14 @@ async function readShufflable(token: string, playlistId: string, seed: string) {
 }
 
 /**
- * Fisher–Yates shuffle a playlist with `seed` into the user's "[shuffled] <name>" copy.
+ * Fisher–Yates shuffle a playlist with `seed` into the user's "<name> 🔀" copy.
  *
  * - An original is only ever read; the result goes to its copy (created on first use).
  * - Picking a known copy reshuffles from its original into that same copy.
- * - Picking a copy Shufflify has no record of (e.g. after "delete my data") reshuffles it in place,
- *   rather than creating "[shuffled] [shuffled] …".
+ * - Picking a copy Truffle has no record of (e.g. after "delete my data") reshuffles it in place,
+ *   rather than creating "<name> 🔀 🔀".
+ * - The copy gets the original's cover, darkened, with a shuffle icon on it. That happens on manual
+ *   runs and when a copy is first made, not on every daily run.
  */
 export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   const token = await accessTokenFor(req.userId);
@@ -81,22 +104,24 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
 
   if (picked && picked.owner.id === req.userId && isCopyName(picked.name)) {
     const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed);
-    await updatePlaylistDetails(token, picked.id, { description: description(baseName(picked.name), req.seed) });
+    await updatePlaylistDetails(token, picked.id, { name: copyName(picked.name), description: description(req.seed) });
     await replacePlaylistItems(token, picked.id, shuffled);
-    return { trackCount: shuffled.length, skipped, targetPlaylistId: picked.id, seed: req.seed };
+    // Its own cover may already be one of ours, and there's no original to take one from.
+    return { trackCount: shuffled.length, skipped, targetPlaylistId: picked.id, seed: req.seed, cover: "skipped" };
   }
 
   const { shuffled, skipped } = await readShufflable(token, src.playlistId, req.seed);
   await ensureSchedule(req.userId, src.playlistId, src.playlistName);
   const existing = (await getSchedule(req.userId, src.playlistId))?.target_playlist_id;
   let targetId: string | undefined;
+  let created = false;
 
   // If the user deleted (unfollowed) the copy, don't write into the void.
   if (existing && mine.some((p) => p.id === existing)) targetId = existing;
-  // Otherwise adopt an unclaimed "[shuffled] <name>" left over from before, instead of making a duplicate.
+  // Otherwise adopt an unclaimed copy left over from before, instead of making a duplicate.
   if (!targetId) {
     for (const p of mine) {
-      if (p.id === src.playlistId || p.owner.id !== req.userId || p.name !== copyName(src.playlistName)) continue;
+      if (p.id === src.playlistId || p.owner.id !== req.userId || !isCopyName(p.name) || baseName(p.name) !== src.playlistName) continue;
       if (await getScheduleByTarget(req.userId, p.id)) continue;
       targetId = p.id;
       break;
@@ -107,17 +132,20 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     // Keep the copy's name in sync if the original was renamed.
     await updatePlaylistDetails(token, targetId, {
       name: copyName(src.playlistName),
-      description: description(src.playlistName, req.seed),
+      description: description(req.seed),
     });
   } else {
-    targetId = (await createPlaylist(token, copyName(src.playlistName), description(src.playlistName, req.seed))).id;
+    targetId = (await createPlaylist(token, copyName(src.playlistName), description(req.seed))).id;
+    created = true;
   }
   // Hard guarantee: never overwrite the original.
   if (targetId === src.playlistId) throw new Error("Refusing to write to the original playlist.");
   if (targetId !== existing) await setTargetPlaylist(req.userId, src.playlistId, targetId);
 
   await replacePlaylistItems(token, targetId, shuffled);
-  return { trackCount: shuffled.length, skipped, targetPlaylistId: targetId, seed: req.seed };
+  const sourceImage = mine.find((p) => p.id === src.playlistId)?.images?.[0]?.url ?? null;
+  const cover = req.trigger === "manual" || created ? await setCover(token, targetId, sourceImage) : "skipped";
+  return { trackCount: shuffled.length, skipped, targetPlaylistId: targetId, seed: req.seed, cover };
 }
 
 /** runShuffle + bookkeeping (history row, schedule status). Never throws. */

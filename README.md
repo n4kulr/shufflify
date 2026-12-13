@@ -1,11 +1,13 @@
-# Shufflify
+# Truffle
+
+_True shuffle._
 
 A truly random, seeded shuffle for your Spotify playlists. It can reshuffle them automatically every day.
 
 - **True shuffle:** Fisher–Yates driven by a seeded PRNG (SHA-256 → sfc32), so every order is equally likely.
 - **Seeds:** each shuffle has a seed like `k3f9-x2pq`. Type a seed into a playlist's seed box to replay that exact order.
-- **Your original playlist is never changed.** Shufflify only reads it and writes the shuffled order into a private
-  copy named `[shuffled] <playlist name>`, which it creates the first time and reuses afterwards. Local files are skipped,
+- **Your original playlist is never changed.** Truffle only reads it and writes the shuffled order into a private
+  copy named `<playlist name> 🔀` (with the original's cover, darkened, under a shuffle icon), which it creates the first time and reuses afterwards. Local files are skipped,
   because Spotify doesn't let apps add them to playlists.
 - **Daily:** turn on "Reshuffle every day" and a cron job gives the playlist a fresh random seed once a day.
 
@@ -19,7 +21,7 @@ Refresh tokens are AES-256-GCM encrypted at rest. Sessions are HMAC-signed cooki
 ```
 src/lib/shuffle.ts    seeded PRNG + Fisher–Yates (+ tests)
 src/lib/spotify.ts    OAuth + Web API client (429/Retry-After handling)
-src/lib/shuffler.ts   read playlist → shuffle → write the [shuffled] copy; history
+src/lib/shuffler.ts   read playlist → shuffle → write the 🔀 copy + its cover; history
 src/lib/db.ts         users, schedules, runs
 src/app/api/*         auth, playlists, shuffle, schedules, cron
 src/app/Dashboard.tsx the UI
@@ -41,7 +43,7 @@ src/app/Dashboard.tsx the UI
 > - Spotify **refresh tokens expire 6 months after login**, no matter how often they're used. After that the daily shuffle stops
 >   until you log in again. The dashboard warns you two weeks ahead.
 >
-> To open Shufflify to more people you need the **Business tier**. As of December 2026, any registered business with a public product can apply.
+> To open Truffle to more people you need the **Business tier**. As of December 2026, any registered business with a public product can apply.
 > Applicants go through business verification (KYB) and app review.
 
 ## 2. Run locally
@@ -61,7 +63,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron
 
 ## 3. Deploy (Vercel + Turso)
 
-1. Create a Turso database: `turso db create shufflify`, then `turso db show --url shufflify` and `turso db tokens create shufflify`.
+1. Create a Turso database: `turso db create truffle`, then `turso db show --url truffle` and `turso db tokens create truffle`.
    You can also add Turso through the Vercel Marketplace.
 2. Push this repo to GitHub and import it in Vercel.
 3. Set these environment variables: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `APP_URL=https://<your-domain>`,

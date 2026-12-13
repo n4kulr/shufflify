@@ -4,7 +4,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // Fresh on-disk DB + config before any module reads env().
-const dir = mkdtempSync(path.join(tmpdir(), "shufflify-test-"));
+const dir = mkdtempSync(path.join(tmpdir(), "truffle-test-"));
 Object.assign(process.env, {
   SPOTIFY_CLIENT_ID: "cid",
   SPOTIFY_CLIENT_SECRET: "csecret",
@@ -22,7 +22,7 @@ const SRC = "srcPlaylist0000000000";
 const N = 237;
 const uris = Array.from({ length: N }, (_, i) => `spotify:track:t${String(i).padStart(21, "0")}`);
 
-/** Minimal fake of the Spotify endpoints Shufflify touches. */
+/** Minimal fake of the Spotify endpoints Truffle touches. */
 function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: string; uris: string[] }[] } = {}) {
   const playlists: Record<string, string[]> = { [SRC]: uris };
   const mine = [{ id: SRC, name: "Src", owner: { id: "u1" }, collaborative: false, items: { total: N } }];
@@ -33,6 +33,7 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
   const details: Record<string, { name?: string; description?: string }> = {};
   const calls: string[] = [];
   const created: { id: string; name: string }[] = [];
+  const covers: Record<string, string> = {};
 
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -40,6 +41,12 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
     const url = new URL(input);
     const method = init?.method ?? "GET";
     calls.push(`${method} ${url.pathname}`);
+    const cover = url.pathname.match(/^\/v1\/playlists\/(\w+)\/images$/);
+    if (cover && method === "PUT") {
+      expect(new Headers(init?.headers).get("content-type")).toBe("image/jpeg");
+      covers[cover[1]] = String(init!.body);
+      return new Response(null, { status: 202 });
+    }
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
 
     if (url.pathname === "/v1/me/playlists" && method === "GET") return json({ items: mine, next: null, total: mine.length });
@@ -76,7 +83,7 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
     throw new Error(`unexpected ${method} ${url}`);
   });
 
-  return { playlists, calls, created, details };
+  return { playlists, calls, created, details, covers };
 }
 
 beforeAll(async () => {
@@ -101,7 +108,10 @@ describe("runAndRecord", () => {
     expect(copyId).not.toBe(SRC);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "abcd-efgh"));
     expect(sp.playlists[SRC]).toEqual(uris); // original untouched
-    expect(sp.created[0].name).toBe("[shuffled] Src");
+    expect(sp.created[0].name).toBe("Src 🔀");
+    expect(first.result.cover).toBe("set");
+    expect(Buffer.from(sp.covers[copyId], "base64").subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8])); // a JPEG
+    expect(sp.covers[SRC]).toBeUndefined();
 
     const second = await runAndRecord({ ...req, seed: "zzzz-zzzz" });
     expect(second.ok && second.result.targetPlaylistId).toBe(copyId);
@@ -139,15 +149,16 @@ describe("already-shuffled playlists", () => {
     if (!first.ok) throw new Error(first.error);
     const copyId = first.result.targetPlaylistId;
 
-    const again = await runAndRecord({ userId: "u1", playlistId: copyId, playlistName: "[shuffled] Src", seed: "two", trigger: "manual" });
+    const again = await runAndRecord({ userId: "u1", playlistId: copyId, playlistName: "Src 🔀", seed: "two", trigger: "manual" });
     expect(again.ok && again.result.targetPlaylistId).toBe(copyId);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "two"));
-    expect(sp.details[copyId].name).toBe("[shuffled] Src");
-    expect(sp.created.every((c) => !c.name.startsWith("[shuffled] [shuffled]"))).toBe(true);
+    expect(sp.details[copyId].name).toBe("Src 🔀");
+    expect(sp.details[copyId].description).toMatch(/^Truly shuffled by Truffle\. .*Seed: two/);
+    expect(sp.created.every((c) => c.name === "Src 🔀")).toBe(true);
     expect(sp.playlists[SRC]).toEqual(uris);
   });
 
-  it("an unlinked [shuffled] playlist is reshuffled in place", async () => {
+  it("an unlinked copy is reshuffled in place and renamed to the new style", async () => {
     const orphan = "orphan000000000000000";
     const songs = uris.slice(0, 40);
     const sp = fakeSpotify({ extra: [{ id: orphan, name: "[shuffled] Old Mix", uris: songs }] });
@@ -155,11 +166,12 @@ describe("already-shuffled playlists", () => {
     const r = await runAndRecord({ userId: "u1", playlistId: orphan, playlistName: "[shuffled] Old Mix", seed: "s1", trigger: "manual" });
     expect(r.ok && r.result.targetPlaylistId).toBe(orphan);
     expect(sp.playlists[orphan]).toEqual(shuffle(songs, "s1"));
-    expect(sp.details[orphan].name).toBeUndefined(); // no extra prefix
+    expect(sp.details[orphan].name).toBe("Old Mix 🔀");
+    expect(r.ok && r.result.cover).toBe("skipped"); // its cover may already be ours
     expect(creates(sp.calls)).toBe(0);
   });
 
-  it("adopts a leftover [shuffled] copy instead of making a duplicate", async () => {
+  it("adopts a leftover (old-style) copy instead of making a duplicate", async () => {
     const src = "mixSource000000000000";
     const leftover = "leftover0000000000000";
     const songs = uris.slice(0, 25);
@@ -176,5 +188,17 @@ describe("already-shuffled playlists", () => {
     expect(sp.playlists[src]).toEqual(songs);
     expect(creates(sp.calls)).toBe(0);
     expect((await db.getSchedule("u1", src))?.target_playlist_id).toBe(leftover);
+    expect(sp.details[leftover].name).toBe("Mix 🔀");
+  });
+
+  it("a missing image-upload scope doesn't fail the shuffle", async () => {
+    const sp = fakeSpotify();
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+      input.endsWith("/images") ? Promise.resolve(new Response(JSON.stringify({ error: { message: "Insufficient client scope" } }), { status: 401 })) : realFetch(input, init),
+    );
+    const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "s3", trigger: "manual" });
+    expect(r.ok && r.result.cover).toBe("noscope");
+    expect(Object.keys(sp.covers)).toEqual([]);
   });
 });

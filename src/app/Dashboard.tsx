@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Die, Dymo, Note, ShuffleArrows, Sparkle, Squiggle, Tape, Wordmark } from "./ui";
+import { CoffeeRing, Die, Dymo, Note, Paperclip, ScribbleArrow, ScribbleStar, ShuffleArrows, Sparkle, Staples, Tape, Wordmark } from "./ui";
 
 interface PlaylistView {
   id: string;
@@ -11,7 +11,7 @@ interface PlaylistView {
   owner: string;
   readable: boolean;
   owned: boolean;
-  /** Set when this is a "[shuffled]" copy: the name of the playlist it came from. */
+  /** Set when this is a shuffled copy ("<name> 🔀"): the name of the playlist it came from. */
   copyOf: string | null;
   schedule?: {
     enabled: boolean;
@@ -105,7 +105,7 @@ export default function Dashboard() {
   const selectedIndex = selected ? data!.playlists.indexOf(selected) : 0;
 
   async function deleteAccount() {
-    if (!confirm("Delete your shufflify data (token, schedules, history)? Playlists already in your Spotify stay.")) return;
+    if (!confirm("Delete your Truffle data (token, schedules, history)? Playlists already in your Spotify stay.")) return;
     await fetch("/api/account", { method: "DELETE" });
     window.location.href = "/";
   }
@@ -113,7 +113,7 @@ export default function Dashboard() {
   return (
     <div className="app">
       <header className="topbar">
-        <a href="/" className="home" aria-label="shufflify home">
+        <a href="/" className="home" aria-label="truffle home">
           <Wordmark />
         </a>
         <label className="search">
@@ -127,12 +127,9 @@ export default function Dashboard() {
       </header>
 
       <div className="page-head">
-        <h1>
-          pick a playlist
-          <Squiggle />
-        </h1>
+        <h1>pick a playlist</h1>
         {data && <Dymo>{visible.length} playlists</Dymo>}
-        <Sparkle className="yellow head-spark" />
+        <ScribbleStar className="head-star" />
       </div>
 
       {data && data.user.reconnectBy - Date.now() < 14 * 864e5 && (
@@ -268,7 +265,7 @@ function Cover({ p }: { p: PlaylistView }) {
 function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof TAPES)[number]; onClose: () => void; onChanged: () => void }) {
   const [seed, setSeed] = useState("");
   const [busy, setBusy] = useState<"shuffle" | "schedule" | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string; note?: string } | null>(null);
   const [stamped, setStamped] = useState(0);
   const [rolls, setRolls] = useState(0);
   const [closing, setClosing] = useState(false);
@@ -310,6 +307,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
       ok: true,
       text: `${json.trackCount} tracks · seed ${json.seed}${json.skipped ? ` · ${json.skipped} unavailable skipped` : ""}`,
       link: openUrl(json.targetPlaylistId),
+      note: json.cover === "noscope" ? "log out and back in once so Truffle can put the 🔀 cover on it" : undefined,
     });
     onChanged();
   }
@@ -348,19 +346,27 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
               shuffled ✓
             </span>
           )}
+          <Paperclip className="clip" />
           <Note className="pd1" />
           <Sparkle className="pd2 yellow" />
         </div>
 
+        <div className="controls-wrap">
         <div className="controls">
+          <Staples className="staples" />
+          <CoffeeRing className="ring" />
           {!p.readable ? (
             <p className="locked-note">
               <b>locked 🔒</b> Spotify only lets apps read playlists you own or collab on.
             </p>
           ) : (
             <>
-              <Dymo className="target">{p.copyOf ? `↻ reshuffles this copy of ${p.copyOf}` : `→ [shuffled] ${p.name}`}</Dymo>
+              <Dymo className="target">{p.copyOf ? `↻ reshuffles this copy of ${p.copyOf}` : `→ ${p.name} 🔀`}</Dymo>
 
+              <span className="press-me" aria-hidden>
+                <ScribbleArrow />
+                press
+              </span>
               <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
                 <ShuffleArrows className="btn-icon" />
                 {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
@@ -370,6 +376,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
                 <p className={`status ${msg.ok ? "good" : "bad"}`}>
                   {msg.ok ? "done! " : ""}
                   {msg.text}
+                  {msg.note && <small>{msg.note}</small>}
                 </p>
               )}
 
@@ -432,6 +439,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
               )}
             </>
           )}
+        </div>
         </div>
       </div>
     </div>
