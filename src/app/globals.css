@@ -197,6 +197,8 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .fine-print a { font-weight: 700; }
 .fine-print .fine-sign { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font: 400 12px var(--mono); opacity: 0.6; }
 .fine-print .fine-sign span:last-child { margin-left: auto; text-align: right; }
+.fine-print .fine-mark { width: 20px; height: 20px; flex: none; }
+.fine-print .fine-sign { align-items: center; }
 
 /* ── app shell ──────────────────────────────────── */
 .app { max-width: 1120px; margin: 0 auto; padding: 0 24px; }

@@ -1,6 +1,6 @@
 import { getSessionUser } from "@/lib/session";
 import Sketch from "./Sketch";
-import { Note, ScribbleArrow, Sparkle, Wordmark } from "./ui";
+import { Note, ScribbleArrow, ShuffleArrows, Sparkle, Wordmark } from "./ui";
 import VinylStack from "./VinylStack";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +68,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           </p>
         </section>
         <p className="fine-sign">
-          <span>truffle</span>
+          <ShuffleArrows className="fine-mark" />
           <span>
             made with &lt;3 by{" "}
             <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">
