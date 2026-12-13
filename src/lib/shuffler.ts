@@ -52,15 +52,23 @@ export function baseName(name: string) {
     else return name;
   }
 }
-const description = (seed: string) => `Truly shuffled by Truffle. Play with shuffle OFF. Seed: ${seed} (${todayUtc()}).`;
+/** e.g. "truly shuffled by truffle.com · play with shuffle off! · seed: neon-4 [16/12]" (Spotify drops line breaks). */
+const description = (seed: string) => {
+  const [, mm, dd] = todayUtc().split("-");
+  return `truly shuffled by truffle.com · play with shuffle off! · seed: ${seed} [${dd}/${mm}]`;
+};
 
 /** Best-effort: a cover problem never fails the shuffle itself. */
 async function setCover(token: string, playlistId: string, sourceImage: string | null): Promise<ShuffleResult["cover"]> {
   try {
     await uploadPlaylistCover(token, playlistId, await shuffledCover(sourceImage));
+    console.info("cover set", playlistId);
     return "set";
   } catch (e) {
-    if (e instanceof SpotifyError && (e.status === 401 || e.status === 403)) return "noscope";
+    if (e instanceof SpotifyError && (e.status === 401 || e.status === 403)) {
+      console.warn("cover upload not allowed (missing ugc-image-upload scope?)", e.status, e.message);
+      return "noscope";
+    }
     console.warn("cover upload failed", e);
     return "failed";
   }

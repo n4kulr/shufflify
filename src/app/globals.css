@@ -69,6 +69,12 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .bad { color: var(--red); }
 .error { position: relative; background: #ffe1dc var(--grain); padding: 10px 14px; border-radius: 4px; font-weight: 700; rotate: -0.5deg; }
 .error a { font-weight: 700; }
+.notice {
+  position: relative; display: flex; align-items: center; gap: 14px; margin: 0 0 28px; padding: 12px 12px 12px 16px;
+  border-radius: 8px; background: #fffbe0 var(--grain); font-weight: 600;
+}
+.notice span { flex: 1; }
+.notice .btn { flex: none; padding: 7px 14px; font-size: 14px; background: var(--hatch), var(--green); }
 
 /* ── hand-inked outlines ─────────────────────────────
    No drop shadows: every card and button gets a <Sketch/>, a pen line that draws itself
@@ -341,6 +347,34 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .toggle input:focus-visible + .switch { outline: 3px solid var(--blue); outline-offset: 3px; }
 .toggle input:disabled + .switch { opacity: 0.6; }
 .lede { margin: 0; font: 400 13px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+/* original → copy, so it's obvious the original is left alone */
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.flow-item { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.flow-item .cover { width: 40px; height: 40px; flex: none; border-radius: 3px; }
+.flow-copy { position: relative; flex: none; }
+.flow-copy .cover { filter: brightness(0.5); }
+.flow-copy-icon { position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; color: #fff; }
+.flow-text { display: flex; flex-direction: column; min-width: 0; }
+.flow-text b { font: 700 13px/1.25 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-text small { font: 400 11px var(--mono); color: var(--muted); }
+.flow-text small.new { color: var(--green-2); font-weight: 700; }
+.flow-arrow { font: 800 18px var(--display); color: var(--muted); }
+
+/* the shuffle itself: song covers riffled like a deck of cards */
+.deck-overlay {
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px;
+  background: rgba(22, 52, 40, 0.78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: fade 0.2s ease both;
+}
+.deck-overlay p { margin: 0; font: 500 20px var(--hand); color: var(--on-mat); }
+.deck { position: relative; width: 132px; height: 132px; }
+.deck-card {
+  position: absolute; inset: 0; padding: 5px; border-radius: 4px; background: #fffdf6;
+  transform: translate(var(--x), var(--y)) rotate(var(--r));
+  transition: transform 0.38s var(--pop);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+.deck-card img, .deck-blank { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
+.deck.done .deck-card { transition-duration: 0.45s; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field-label { font: 800 15px var(--display); }
 .seed-box { display: flex; align-items: center; gap: 10px; }

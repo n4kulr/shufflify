@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import ShuffleDeck from "./ShuffleDeck";
 import Sketch from "./Sketch";
 import { CoffeeRing, Die, Note, Paperclip, ScribbleStar, ShuffleArrows, Sparkle, Wordmark } from "./ui";
 
@@ -35,7 +36,7 @@ interface RunView {
 }
 
 interface Data {
-  user: { id: string; name: string; reconnectBy: number };
+  user: { id: string; name: string; reconnectBy: number; missingScopes: boolean };
   playlists: PlaylistView[];
   runs: RunView[];
 }
@@ -47,6 +48,11 @@ const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
 const COFFEE_URL = process.env.NEXT_PUBLIC_COFFEE_URL || "https://buymeacoffee.com";
 const VIEW_KEY = "shufflify:view";
 const TILTS = [-1.8, 1.2, -0.8, 1.6, -1.3, 0.9];
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const DECK_FILL = ["#ff6fb5", "#f4e842", "#c9a7ff", "#4d8bff", "#1ed760"];
+/** Long enough to feel the shuffle happen, even when Spotify answers instantly. */
+const MIN_SHUFFLE_MS = 1900;
 
 const WORDS = ["midnight", "neon", "mixtape", "cosmic", "sunset", "glitter", "static", "bubblegum", "vinyl", "dreamy", "chaos", "lucky"];
 function rollSeed() {
@@ -141,6 +147,16 @@ export default function Dashboard() {
           Spotify makes us reconnect every 6 months. Daily shuffles stop{" "}
           {new Date(data.user.reconnectBy).toLocaleDateString(undefined, { dateStyle: "medium" })}.{" "}
           <a href="/api/auth/login">reconnect →</a>
+        </p>
+      )}
+
+      {data?.user.missingScopes && (
+        <p className="notice">
+          <Sketch />
+          <span>Reconnect Spotify to get 🔀 covers.</span>
+          <a className="btn" href="/api/auth/login">
+            reconnect
+          </a>
         </p>
       )}
 
@@ -275,8 +291,31 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   const [stamped, setStamped] = useState(0);
   const [rolls, setRolls] = useState(0);
   const [closing, setClosing] = useState(false);
+  const [covers, setCovers] = useState<string[]>([]);
+  const [deck, setDeck] = useState<"run" | "done" | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const daily = !!p.schedule?.enabled;
+
+  // A few song covers for the shuffle animation, fetched (and preloaded) as soon as the panel opens.
+  useEffect(() => {
+    if (!p.readable) return;
+    let live = true;
+    fetch(`/api/playlists/${p.id}/covers`)
+      .then((r) => (r.ok ? r.json() : { covers: [] }))
+      .then((j: { covers?: string[] }) => {
+        if (!live) return;
+        const urls = (j.covers ?? []).slice(0, 6);
+        urls.forEach((u) => (new Image().src = u));
+        setCovers(urls);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [p.id, p.readable]);
+
+  const deckCovers =
+    covers.length >= 4 ? covers : [...covers, ...(p.image ? [p.image] : []), ...DECK_FILL].slice(0, 5);
 
   const close = useCallback(() => {
     setClosing(true);
@@ -300,20 +339,29 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   async function shuffleNow() {
     setBusy("shuffle");
     setMsg(null);
-    const res = await fetch("/api/shuffle", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, seed }),
-    });
-    const json = await res.json().catch(() => ({}));
+    setDeck("run");
+    const [res] = await Promise.all([
+      fetch("/api/shuffle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playlistId: p.id, playlistName: p.name, seed }),
+      }).catch(() => null),
+      sleep(MIN_SHUFFLE_MS),
+    ]);
+    const json = res ? await res.json().catch(() => ({})) : {};
+    if (res?.ok) {
+      setDeck("done"); // square the deck up before revealing the result
+      await sleep(650);
+    }
+    setDeck(null);
     setBusy(null);
-    if (!res.ok) return setMsg({ ok: false, text: json.error ?? "Shuffle failed." });
+    if (!res?.ok) return setMsg({ ok: false, text: json.error ?? "Shuffle failed." });
     setStamped((n) => n + 1);
     setMsg({
       ok: true,
       text: `${json.trackCount} tracks · seed ${json.seed}${json.skipped ? ` · ${json.skipped} unavailable skipped` : ""}`,
       link: openUrl(json.targetPlaylistId),
-      note: json.cover === "noscope" ? "log out and back in once so Truffle can put the 🔀 cover on it" : undefined,
+      note: json.cover === "noscope" ? "noscope" : undefined,
     });
     onChanged();
   }
@@ -367,7 +415,32 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
               </p>
             ) : (
               <>
-                <p className="lede">{p.copyOf ? `from ${p.copyOf}` : `into 🔀 ${p.name}`}</p>
+                {p.copyOf ? (
+                  <p className="lede">from {p.copyOf}</p>
+                ) : (
+                  <div className="flow" aria-label={`Your playlist stays untouched. The shuffle goes into ${p.schedule?.copyId ? "your copy" : "a new playlist"}, 🔀 ${p.name}.`}>
+                    <span className="flow-item">
+                      <Cover p={p} />
+                      <span className="flow-text">
+                        <b>{p.name}</b>
+                        <small>untouched</small>
+                      </span>
+                    </span>
+                    <span className="flow-arrow" aria-hidden>
+                      →
+                    </span>
+                    <span className="flow-item">
+                      <span className="flow-copy">
+                        <Cover p={p} />
+                        <ShuffleArrows className="flow-copy-icon" />
+                      </span>
+                      <span className="flow-text">
+                        <b>{p.name}</b>
+                        <small className="new">{p.schedule?.copyId ? "your copy" : "new playlist"}</small>
+                      </span>
+                    </span>
+                  </div>
+                )}
 
                 <div className="field">
                   <label htmlFor="seed" className="field-label">
@@ -407,7 +480,11 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                   <p className={`status ${msg.ok ? "good" : "bad"}`} role="status">
                     {msg.ok ? "✓ done · " : ""}
                     {msg.text}
-                    {msg.note && <small>{msg.note}</small>}
+                    {msg.note === "noscope" && (
+                      <small>
+                        no cover yet: <a href="/api/auth/login">reconnect Spotify</a> once to allow it
+                      </small>
+                    )}
                   </p>
                 )}
 
@@ -450,6 +527,13 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
           </div>
         </div>
       </div>
+
+      {deck && (
+        <div className="deck-overlay" role="status" aria-live="polite">
+          <ShuffleDeck covers={deckCovers} done={deck === "done"} />
+          <p>{deck === "done" ? "shuffled ✓" : "shuffling…"}</p>
+        </div>
+      )}
     </div>
   );
 }

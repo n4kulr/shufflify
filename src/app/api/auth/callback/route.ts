@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
       refresh_token_enc: encrypt(tokens.refresh_token),
       access_token: tokens.access_token,
       access_expires_at: Date.now() + tokens.expires_in * 1000,
+      scopes: tokens.scope ?? null,
     });
     await setSession(me.id);
   } catch (e) {

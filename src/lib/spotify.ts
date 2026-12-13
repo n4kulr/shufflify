@@ -48,7 +48,15 @@ interface TokenResponse {
   access_token: string;
   refresh_token?: string;
   expires_in: number;
+  /** Space-separated scopes actually granted. */
+  scope?: string;
 }
+
+/** Whether a login granted everything Truffle asks for (older logins predate the cover-upload scope). */
+export const hasAllScopes = (granted: string | null) => {
+  const have = new Set((granted ?? "").split(" "));
+  return SCOPES.every((s) => have.has(s));
+};
 
 async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
   const basic = Buffer.from(`${env().SPOTIFY_CLIENT_ID}:${env().SPOTIFY_CLIENT_SECRET}`).toString("base64");
@@ -198,4 +206,22 @@ export async function uploadPlaylistCover(token: string, playlistId: string, jpe
     const json = await res.json().catch(() => ({}));
     throw new SpotifyError(res.status, json?.error?.message ?? `cover upload failed (${res.status})`);
   }
+}
+
+/** Up to `max` distinct album/episode cover URLs (about 300px) from the first 50 rows of a playlist. */
+export async function getTrackCovers(token: string, playlistId: string, max = 8): Promise<string[]> {
+  type Img = { url: string; width?: number | null };
+  type Obj = { album?: { images?: Img[] }; images?: Img[] } | null;
+  type Row = { item?: Obj; track?: Obj | boolean };
+  const page = await api<{ items: Row[] }>(token, "GET", `/playlists/${playlistId}/items?limit=50&additional_types=track,episode`);
+  const urls = new Set<string>();
+  for (const r of page.items ?? []) {
+    const obj = r.item ?? (typeof r.track === "object" ? r.track : null);
+    const imgs = obj?.album?.images ?? obj?.images ?? [];
+    // Largest first; take the first that's ~300px or smaller, else the smallest there is.
+    const pick = imgs.find((i) => (i.width ?? 0) <= 320) ?? imgs[imgs.length - 1];
+    if (pick?.url) urls.add(pick.url);
+    if (urls.size >= max) break;
+  }
+  return [...urls];
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getUser, listSchedules, recentRuns } from "@/lib/db";
 import { clearSession, getSessionUserId } from "@/lib/session";
 import { baseName, copyName, isCopyName } from "@/lib/shuffler";
-import { accessTokenFor, getMyPlaylists, playlistTotal, ReauthRequired, REFRESH_TOKEN_LIFETIME_MS } from "@/lib/spotify";
+import { accessTokenFor, getMyPlaylists, hasAllScopes, playlistTotal, ReauthRequired, REFRESH_TOKEN_LIFETIME_MS } from "@/lib/spotify";
 
 export async function GET() {
   const userId = await getSessionUserId();
@@ -21,7 +21,13 @@ export async function GET() {
 
     return NextResponse.json({
       // Daily shuffles stop when Spotify's 6-month refresh token dies; the UI nudges a re-login before then.
-      user: { id: user.id, name: user.display_name, reconnectBy: user.authorized_at + REFRESH_TOKEN_LIFETIME_MS },
+      // missingScopes: logged in before covers needed ugc-image-upload; one re-login fixes it.
+      user: {
+        id: user.id,
+        name: user.display_name,
+        reconnectBy: user.authorized_at + REFRESH_TOKEN_LIFETIME_MS,
+        missingScopes: !hasAllScopes(user.scopes),
+      },
       playlists: playlists
         .filter((p) => p)
         .map((p) => {
