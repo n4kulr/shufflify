@@ -69,16 +69,6 @@ function everyBadge(h: number) {
   if (named[h]) return named[h];
   return h % 168 === 0 ? `every ${h / 168}w` : h % 24 === 0 ? `every ${h / 24}d` : `every ${h}h`;
 }
-function nextText(at: number) {
-  const mins = Math.round((at - Date.now()) / 60_000);
-  if (mins <= 1) return "any minute";
-  if (mins < 60) return `in ${mins} min`;
-  const time = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (mins < 18 * 60) return `at ${time}`;
-  // Short enough to sit beside the interval button: "Fri 12:30 AM" this week, "Dec 28" beyond.
-  if (mins < 6 * 24 * 60) return `${new Date(at).toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-}
 
 const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
 // NEXT_PUBLIC_COFFEE_URL can point a fork at its own page.
@@ -594,7 +584,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                     <span className="row-text">
                       auto reshuffle
                       <small>
-                        {daily && p.schedule?.nextRun ? `next one ${nextText(p.schedule.nextRun)}` : "a fresh order, on repeat"}
+                        {daily ? "enabled!" : "repeat on an interval"}
                         {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <span className="bad"> · last one failed</span>}
                       </small>
                     </span>
