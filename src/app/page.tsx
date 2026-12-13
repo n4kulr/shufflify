@@ -68,11 +68,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           </p>
         </section>
         <p className="fine-sign">
-          truffle · made with &lt;3 by{" "}
-          <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">
-            nakul
-          </a>{" "}
-          · not affiliated with Spotify
+          <span>truffle</span>
+          <span>
+            made with &lt;3 by{" "}
+            <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">
+              nakul
+            </a>{" "}
+            · not affiliated with Spotify
+          </span>
         </p>
       </footer>
     </>
