@@ -594,7 +594,6 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                     <div className="row">
                       {text}
                       <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
-                        <Sketch />
                         <span className="every-pre">every</span>
                         {everyText(every)}
                         <svg viewBox="0 0 12 12" className="every-caret" aria-hidden>
@@ -674,7 +673,6 @@ function IntervalPicker({
   return (
     <div className="picker-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="picker" role="dialog" aria-modal="true" aria-label="Reshuffle every" tabIndex={-1} ref={ref}>
-        <Sketch />
         <h2>reshuffle every…</h2>
         <div className="picker-grid">
           {PRESETS.map((h) => (
