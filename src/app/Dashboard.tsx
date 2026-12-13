@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Sketch from "./Sketch";
-import { CoffeeRing, Die, Dymo, Note, Paperclip, ScribbleArrow, ScribbleStar, ShuffleArrows, Sparkle, Staples, Tape, Wordmark } from "./ui";
+import { CoffeeRing, Die, Note, Paperclip, ScribbleStar, ShuffleArrows, Sparkle, Wordmark } from "./ui";
 
 interface PlaylistView {
   id: string;
@@ -44,7 +44,6 @@ type View = "grid" | "list";
 
 const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
 const VIEW_KEY = "shufflify:view";
-const TAPES = ["pink", "yellow", "lilac", "green", "blue"] as const;
 const TILTS = [-1.8, 1.2, -0.8, 1.6, -1.3, 0.9];
 
 const WORDS = ["midnight", "neon", "mixtape", "cosmic", "sunset", "glitter", "static", "bubblegum", "vinyl", "dreamy", "chaos", "lucky"];
@@ -104,7 +103,6 @@ export default function Dashboard() {
   const originals = visible.filter((p) => !p.copyOf);
   const hiddenCount = data ? data.playlists.filter((p) => !p.readable).length : 0;
   const selected = data?.playlists.find((p) => p.id === selectedId) ?? null;
-  const selectedIndex = selected ? data!.playlists.indexOf(selected) : 0;
 
   async function deleteAccount() {
     if (!confirm("Delete your Truffle data (token, schedules, history)? Playlists already in your Spotify stay.")) return;
@@ -131,7 +129,7 @@ export default function Dashboard() {
 
       <div className="page-head">
         <h1>pick a playlist</h1>
-        {data && <Dymo>{visible.length} playlists</Dymo>}
+        {data && <span className="count">{visible.length} playlists</span>}
         <ScribbleStar className="head-star" />
       </div>
 
@@ -203,7 +201,7 @@ export default function Dashboard() {
         <span>not affiliated with Spotify</span>
       </footer>
 
-      {selected && <Panel key={selected.id} p={selected} tape={TAPES[selectedIndex % TAPES.length]} onClose={() => setSelectedId(null)} onChanged={load} />}
+      {selected && <Panel key={selected.id} p={selected} onClose={() => setSelectedId(null)} onChanged={load} />}
     </div>
   );
 }
@@ -212,12 +210,11 @@ function PlaylistList({ items, all, view, onPick }: { items: PlaylistView[]; all
   return (
     <ul className={`playlists ${view}`} key={view}>
       {items.map((p, i) => {
-        const k = all.indexOf(p); // stable tape colour + tilt per playlist
+        const k = all.indexOf(p); // stable tilt per playlist
         return (
           <li key={p.id} style={{ "--i": Math.min(i, 24), "--tilt": `${TILTS[k % TILTS.length]}deg` } as CSSProperties}>
             <button className={`tile${p.readable ? "" : " locked"}`} onClick={() => onPick(p.id)}>
               <Sketch delay={0.15 + Math.min(i, 24) * 0.035} />
-              {view === "grid" && <Tape tone={TAPES[k % TAPES.length]} className="top" />}
               <Cover p={p} />
               <span className="tile-text">
                 <span className="tile-name">{p.name}</span>
@@ -269,7 +266,7 @@ function Cover({ p }: { p: PlaylistView }) {
   );
 }
 
-function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof TAPES)[number]; onClose: () => void; onChanged: () => void }) {
+function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void; onChanged: () => void }) {
   const [seed, setSeed] = useState("");
   const [busy, setBusy] = useState<"shuffle" | "schedule" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string; note?: string } | null>(null);
@@ -342,14 +339,12 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
 
         <div className={`polaroid big${busy === "shuffle" ? " riffling" : ""}`}>
           <Sketch delay={0.1} />
-          <Tape tone={tape} className="tl" />
-          <Tape tone={TAPES[(TAPES.indexOf(tape) + 2) % TAPES.length]} className="tr" />
           <Cover p={p} />
           <span className="tile-name">{p.name}</span>
           <span className="tile-meta">
             {p.total} tracks · {p.owned ? "yours" : `by ${p.owner}`}
+            {daily && " · daily"}
           </span>
-          {daily && <span className="stamp-badge">daily on</span>}
           {stamped > 0 && (
             <span className="stamp" key={stamped}>
               shuffled ✓
@@ -361,99 +356,90 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
         </div>
 
         <div className="controls-wrap">
-        <div className="controls">
-          <Sketch delay={0.2} />
-          <Staples className="staples" />
           <CoffeeRing className="ring" />
-          {!p.readable ? (
-            <p className="locked-note">
-              <b>locked 🔒</b> Spotify only lets apps read playlists you own or collab on.
-            </p>
-          ) : (
-            <>
-              <Dymo className="target">{p.copyOf ? `↻ reshuffles this copy of ${p.copyOf}` : `→ ${p.name} 🔀`}</Dymo>
+          <div className="controls">
+            <Sketch delay={0.2} />
+            {!p.readable ? (
+              <p className="locked-note">
+                <b>Locked.</b> Spotify doesn’t let apps read this one.
+              </p>
+            ) : (
+              <>
+                <p className="lede">{p.copyOf ? `from ${p.copyOf}` : `into ${p.name} 🔀`}</p>
 
-              <span className="press-me" aria-hidden>
-                <ScribbleArrow />
-                press
-              </span>
-              <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
-                <Sketch delay={0.45} />
-                <ShuffleArrows className="btn-icon" />
-                {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
-              </button>
-
-              {msg && (
-                <p className={`status ${msg.ok ? "good" : "bad"}`}>
-                  {msg.ok ? "done! " : ""}
-                  {msg.text}
-                  {msg.note && <small>{msg.note}</small>}
-                </p>
-              )}
-
-              <hr className="perf" />
-
-              <label className="row toggle">
-                <span className="row-icon" aria-hidden>
-                  ☀︎
-                </span>
-                <span className="row-text">
-                  daily reshuffle
-                  <small>every morning</small>
-                </span>
-                <input type="checkbox" checked={daily} disabled={busy !== null} onChange={(e) => setDaily(e.target.checked)} />
-                <span className="switch" aria-hidden />
-              </label>
-
-              <div className="row seed-row">
-                <span className="row-text">
-                  seed
-                  <small>same seed = same order</small>
-                </span>
-                <span className="seed-box">
-                  <input aria-label="Seed" placeholder="random" value={seed} maxLength={64} onChange={(e) => setSeed(e.target.value)} />
-                  <button
-                    className={`dice r${rolls % 2}`}
-                    title="Roll a seed"
-                    aria-label="Roll a random seed"
-                    onClick={() => {
-                      setRolls((n) => n + 1);
-                      setSeed(rollSeed());
-                    }}
-                  >
-                    <Sketch delay={0.6} />
-                    <Die />
-                  </button>
-                </span>
-              </div>
-
-              {daily && p.schedule?.lastRunDate && (
-                <p className="last">
-                  last daily {p.schedule.lastRunDate} · <code>{p.schedule.lastSeed}</code>
-                  {p.schedule.lastStatus !== "ok" && <span className="bad"> · {p.schedule.lastStatus}</span>}
-                </p>
-              )}
-
-              {copyLink ? (
-                <a className="hint-chip" href={copyLink} target="_blank" rel="noreferrer">
-                  <Sketch delay={0.7} />
-                  <ShuffleArrows className="crossed" />
-                  <span>
-                    open the copy, play with shuffle <b>off</b> ↗
+                <div className="field">
+                  <label htmlFor="seed" className="field-label">
+                    seed
+                  </label>
+                  <span className="seed-box">
+                    <input
+                      id="seed"
+                      placeholder="random"
+                      value={seed}
+                      maxLength={64}
+                      autoComplete="off"
+                      onChange={(e) => setSeed(e.target.value)}
+                    />
+                    <button
+                      className={`dice r${rolls % 2}`}
+                      title="Roll a seed"
+                      aria-label="Roll a random seed"
+                      onClick={() => {
+                        setRolls((n) => n + 1);
+                        setSeed(rollSeed());
+                      }}
+                    >
+                      <Sketch delay={0.5} />
+                      <Die />
+                    </button>
                   </span>
-                </a>
-              ) : (
-                <p className="hint-chip">
-                  <Sketch delay={0.7} />
-                  <ShuffleArrows className="crossed" />
-                  <span>
-                    play the copy with shuffle <b>off</b>
+                </div>
+
+                <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
+                  <Sketch delay={0.35} />
+                  <ShuffleArrows className="btn-icon" />
+                  {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
+                </button>
+
+                {msg && (
+                  <p className={`status ${msg.ok ? "good" : "bad"}`} role="status">
+                    {msg.ok ? "✓ done · " : ""}
+                    {msg.text}
+                    {msg.note && <small>{msg.note}</small>}
+                  </p>
+                )}
+
+                {copyLink && (
+                  <div className="open">
+                    <a className="btn block" href={copyLink} target="_blank" rel="noreferrer">
+                      <Sketch delay={0.6} />
+                      open in Spotify ↗
+                    </a>
+                  </div>
+                )}
+
+                <hr className="perf" />
+
+                <label className="row toggle">
+                  <span className="row-text">
+                    daily reshuffle
+                    <small>
+                      {daily && p.schedule?.lastRunDate ? (
+                        <>
+                          last {new Date(`${p.schedule.lastRunDate}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}
+                          {p.schedule.lastStatus !== "ok" && <span className="bad"> · failed</span>}
+                        </>
+                      ) : (
+                        "every morning"
+                      )}
+                    </small>
                   </span>
-                </p>
-              )}
-            </>
-          )}
-        </div>
+                  <input type="checkbox" checked={daily} disabled={busy !== null} onChange={(e) => setDaily(e.target.checked)} />
+                  <span className="switch" aria-hidden />
+                </label>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -475,7 +461,7 @@ function History({ runs, playlists }: { runs: RunView[]; playlists: PlaylistView
   return (
     <details className="history">
       <summary>
-        recent shuffles <Dymo>{runs.length}</Dymo>
+        recent shuffles <span className="count">{runs.length}</span>
       </summary>
       <div className="album">
         <Sketch />

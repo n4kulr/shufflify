@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser, listSchedules, recentRuns } from "@/lib/db";
 import { clearSession, getSessionUserId } from "@/lib/session";
-import { baseName, isCopyName } from "@/lib/shuffler";
+import { baseName, copyName, isCopyName } from "@/lib/shuffler";
 import { accessTokenFor, getMyPlaylists, playlistTotal, ReauthRequired, REFRESH_TOKEN_LIFETIME_MS } from "@/lib/spotify";
 
 export async function GET() {
@@ -32,7 +32,8 @@ export async function GET() {
           const s = parent ?? schedules.find((x) => x.playlist_id === p.id);
           return {
             id: p.id,
-            name: p.name,
+            // Old-style "[shuffled] X" copies show as "X 🔀" now; Spotify catches up on their next shuffle.
+            name: isCopy ? copyName(p.name) : p.name,
             image: p.images?.[0]?.url ?? null, // largest first; covers render big in grid view
             total: playlistTotal(p),
             owner: p.owner.display_name || p.owner.id,

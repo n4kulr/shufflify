@@ -54,16 +54,6 @@ export function Die({ className = "" }: { className?: string }) {
   );
 }
 
-/** Strip of washi tape. Colour comes from the `tone` class. */
-export function Tape({ tone = "pink", className = "" }: { tone?: "pink" | "yellow" | "lilac" | "green" | "blue"; className?: string }) {
-  return <span className={`tape ${tone} ${className}`} aria-hidden />;
-}
-
-/** Label-maker style tag. */
-export function Dymo({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <span className={`dymo ${className}`}>{children}</span>;
-}
-
 /** Lowercase "truffle" (true shuffle) where the "ff" is a green shuffle-arrows sticker. */
 export function Wordmark({ size = "sm" }: { size?: "sm" | "lg" }) {
   const arrows = (
