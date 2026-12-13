@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import ShuffleDeck from "./ShuffleDeck";
 import Sketch from "./Sketch";
-import { Die, Note, Paperclip, ScribbleStar, ShuffleArrows, Sparkle, Wordmark } from "./ui";
+import { Die, Note, Paperclip, ShuffleArrows, Wordmark } from "./ui";
 
 interface PlaylistView {
   id: string;
@@ -47,7 +47,6 @@ const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
 // Placeholder until the real page exists: set NEXT_PUBLIC_COFFEE_URL to your buymeacoffee.com link.
 const COFFEE_URL = process.env.NEXT_PUBLIC_COFFEE_URL || "https://buymeacoffee.com";
 const VIEW_KEY = "shufflify:view";
-const TILTS = [-1.8, 1.2, -0.8, 1.6, -1.3, 0.9];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DECK_FILL = ["#ff6fb5", "#f4e842", "#c9a7ff", "#4d8bff", "#1ed760"];
@@ -138,7 +137,6 @@ export default function Dashboard() {
       <div className="page-head">
         <h1>pick a playlist</h1>
         {data && <span className="count">{visible.length} playlists</span>}
-        <ScribbleStar className="head-star" />
       </div>
 
       {data && data.user.reconnectBy - Date.now() < 14 * 864e5 && (
@@ -186,14 +184,14 @@ export default function Dashboard() {
               <h2>
                 <span className="check">✓</span> shuffled already
               </h2>
-              <PlaylistList items={shuffledAlready} all={data.playlists} view={view} onPick={setSelectedId} />
+              <PlaylistList items={shuffledAlready} view={view} onPick={setSelectedId} />
             </section>
           )}
 
           {originals.length > 0 && (
             <section className="shelf">
               {shuffledAlready.length > 0 && <h2>originals</h2>}
-              <PlaylistList items={originals} all={data.playlists} view={view} onPick={setSelectedId} />
+              <PlaylistList items={originals} view={view} onPick={setSelectedId} />
             </section>
           )}
 
@@ -216,7 +214,9 @@ export default function Dashboard() {
           delete my data
         </button>
         <span className="spacer" />
-        <span>not affiliated with Spotify</span>
+        <span>
+          made with &lt;3 by <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">nakul</a> · not affiliated with Spotify
+        </span>
       </footer>
 
       {selected && <Panel key={selected.id} p={selected} onClose={() => setSelectedId(null)} onChanged={load} />}
@@ -224,13 +224,12 @@ export default function Dashboard() {
   );
 }
 
-function PlaylistList({ items, all, view, onPick }: { items: PlaylistView[]; all: PlaylistView[]; view: View; onPick: (id: string) => void }) {
+function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: View; onPick: (id: string) => void }) {
   return (
     <ul className={`playlists ${view}`} key={view}>
       {items.map((p, i) => {
-        const k = all.indexOf(p); // stable tilt per playlist
         return (
-          <li key={p.id} style={{ "--i": Math.min(i, 24), "--tilt": `${TILTS[k % TILTS.length]}deg` } as CSSProperties}>
+          <li key={p.id} style={{ "--i": Math.min(i, 24) } as CSSProperties}>
             <button className={`tile${p.readable ? "" : " locked"}`} onClick={() => onPick(p.id)}>
               <Sketch delay={0.15 + Math.min(i, 24) * 0.035} />
               <Cover p={p} />
@@ -387,22 +386,22 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
           ← back
         </button>
 
-        <div className={`polaroid big${busy === "shuffle" ? " riffling" : ""}`}>
-          <Sketch delay={0.1} />
-          <Cover p={p} />
-          <span className="tile-name">{p.name}</span>
-          <span className="tile-meta">
-            {p.total} tracks · {p.owned ? "yours" : `by ${p.owner}`}
-            {daily && " · daily"}
-          </span>
-          {stamped > 0 && (
-            <span className="stamp" key={stamped}>
-              shuffled ✓
+        <div className="pin">
+          <div className={`polaroid big${busy === "shuffle" ? " riffling" : ""}`}>
+            <Sketch delay={0.1} />
+            <Cover p={p} />
+            <span className="tile-name">{p.name}</span>
+            <span className="tile-meta">
+              {p.total} tracks · {p.owned ? "yours" : `by ${p.owner}`}
+              {daily && " · daily"}
             </span>
-          )}
+            {stamped > 0 && (
+              <span className="stamp" key={stamped}>
+                shuffled ✓
+              </span>
+            )}
+          </div>
           <Paperclip className="clip" />
-          <Note className="pd1" />
-          <Sparkle className="pd2 yellow" />
         </div>
 
         <div className="controls-wrap">
@@ -495,7 +494,8 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                 )}
 
                 {msg?.ok && (
-                  <a className="coffee-link" href={COFFEE_URL} target="_blank" rel="noreferrer">
+                  <a className="btn coffee-btn" href={COFFEE_URL} target="_blank" rel="noreferrer">
+                    <Sketch delay={0.25} />
                     ☕ buy me a coffee
                   </a>
                 )}
@@ -556,11 +556,11 @@ function History({ runs, playlists }: { runs: RunView[]; playlists: PlaylistView
         <Sketch />
         <p className="album-head">tap a stamp to copy its seed</p>
         <ul className="stamps">
-          {runs.map((r, i) => {
+          {runs.map((r) => {
             const ok = r.status === "ok";
             const img = cover.get(r.playlist_id);
             return (
-              <li key={r.id} style={{ "--tilt": `${TILTS[i % TILTS.length] * 1.4}deg` } as CSSProperties}>
+              <li key={r.id}>
                 <button className="pstamp" title={ok ? `Copy seed ${r.seed}` : r.status} onClick={() => copy(r)}>
                   <span className="hinge" aria-hidden />
                   <span className="stamp-face">

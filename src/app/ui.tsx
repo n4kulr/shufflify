@@ -125,16 +125,6 @@ export function ScribbleArrow({ className = "", style }: Doodle) {
   );
 }
 
-/** Wonky five-point star, drawn in one stroke. */
-export function ScribbleStar({ className = "", style }: Doodle) {
-  return (
-    <svg viewBox="0 0 40 40" className={`asset star ${className}`} style={style} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M20 3l5 12 13 1-10 8 4 13-12-8-11 8 4-13L3 16l13-1z" />
-      <path d="M20 9l3 8 8 1" opacity="0.5" />
-    </svg>
-  );
-}
-
 /**
  * SVG filters the CSS points at: `#rough` makes a straight border look drawn by hand,
  * `#crayon` breaks a fill up like wax on paper.
