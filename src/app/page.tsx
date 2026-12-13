@@ -20,11 +20,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           <Sparkle className="sticker s3 green" sticker />
         </header>
 
-        <p className="pitch">
-          <b>Spotify’s shuffle isn’t really random.</b> It leans on songs you already play, so the same handful come round again and again.
-          Truffle gives every song an equal shot and saves it as a shuffled copy, so you finally hear the whole playlist.
-        </p>
-
         {error && (
           <p className="error">
             <Sketch />
@@ -45,6 +40,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               {signedIn ? "continue" : "log in with spotify"}
             </a>
             <span className="scribble">{signedIn ? "welcome back ✿" : "it’s free ✿ originals never touched"}</span>
+            <p className="pitch">
+              <b>Spotify’s shuffle keeps replaying the same songs.</b> Truffle gives every song an equal shot.
+            </p>
           </div>
         </div>
       </main>
