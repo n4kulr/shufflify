@@ -43,6 +43,11 @@ src/app/Dashboard.tsx the UI
 > - Spotify **refresh tokens expire 6 months after login**, no matter how often they're used. After that the daily shuffle stops
 >   until you log in again. The dashboard warns you two weeks ahead.
 >
+> **Bring your own app:** to get past the 5-user cap, "log in with spotify" sends first-time visitors to `/setup`. There they
+> create their own free Spotify app (they own it, so the cap doesn't apply to them), paste its Client ID, and log in with
+> PKCE (no secret). Their Client ID is stored with their account so daily reshuffles keep refreshing through their app.
+> People on your own allowlist can use "skip this" to log in with Truffle's app.
+>
 > To open Truffle to more people you need the **Business tier**. As of December 2026, any registered business with a public product can apply.
 > Applicants go through business verification (KYB) and app review.
 

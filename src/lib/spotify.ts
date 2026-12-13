@@ -33,16 +33,24 @@ export const REFRESH_TOKEN_LIFETIME_MS = 180 * 24 * 60 * 60 * 1000;
 
 // ── OAuth ────────────────────────────────────────────────────────────────
 
-export function authorizeUrl(state: string): string {
+/**
+ * Spotify caps a Personal-tier app at its owner plus 5 users, so each visitor can bring their own app:
+ * `own` is their Client ID plus a PKCE challenge (no secret needed). Without it, Truffle's own app is used.
+ */
+export function authorizeUrl(state: string, own?: { clientId: string; challenge: string }): string {
   const q = new URLSearchParams({
     response_type: "code",
-    client_id: env().SPOTIFY_CLIENT_ID,
+    client_id: own?.clientId ?? env().SPOTIFY_CLIENT_ID,
     scope: SCOPES.join(" "),
     redirect_uri: redirectUri(),
     state,
+    ...(own && { code_challenge_method: "S256", code_challenge: own.challenge }),
   });
   return `${ACCOUNTS}/authorize?${q}`;
 }
+
+/** A Spotify Client ID: 32 hex characters. */
+export const isClientId = (s: string | null | undefined): s is string => !!s && /^[0-9a-f]{32}$/i.test(s);
 
 interface TokenResponse {
   access_token: string;
@@ -58,11 +66,14 @@ export const hasAllScopes = (granted: string | null) => {
   return SCOPES.every((s) => have.has(s));
 };
 
-async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
-  const basic = Buffer.from(`${env().SPOTIFY_CLIENT_ID}:${env().SPOTIFY_CLIENT_SECRET}`).toString("base64");
+/** `clientId` set: the user's own app, a PKCE public client (client_id in the body, no secret). */
+async function tokenRequest(body: Record<string, string>, clientId?: string | null): Promise<TokenResponse> {
+  const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded" };
+  if (clientId) body = { ...body, client_id: clientId };
+  else headers.Authorization = `Basic ${Buffer.from(`${env().SPOTIFY_CLIENT_ID}:${env().SPOTIFY_CLIENT_SECRET}`).toString("base64")}`;
   const res = await fetch(`${ACCOUNTS}/api/token`, {
     method: "POST",
-    headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers,
     body: new URLSearchParams(body),
     cache: "no-store",
   });
@@ -74,8 +85,11 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenResponse
   return json as TokenResponse;
 }
 
-export const exchangeCode = (code: string) =>
-  tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri() });
+export const exchangeCode = (code: string, own?: { clientId: string; verifier: string }) =>
+  tokenRequest(
+    { grant_type: "authorization_code", code, redirect_uri: redirectUri(), ...(own && { code_verifier: own.verifier }) },
+    own?.clientId,
+  );
 
 /** A valid access token for the user, refreshing (and persisting any rotated refresh token) if needed. */
 export async function accessTokenFor(userOrId: User | string): Promise<string> {
@@ -83,7 +97,7 @@ export async function accessTokenFor(userOrId: User | string): Promise<string> {
   if (!user) throw new ReauthRequired("unknown user");
   if (user.access_token && user.access_expires_at > Date.now() + 60_000) return user.access_token;
 
-  const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: decrypt(user.refresh_token_enc) });
+  const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: decrypt(user.refresh_token_enc) }, user.client_id);
   const expiresAt = Date.now() + t.expires_in * 1000;
   await saveTokens(user.id, t.access_token, expiresAt, t.refresh_token ? encrypt(t.refresh_token) : undefined);
   user.access_token = t.access_token;

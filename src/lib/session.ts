@@ -43,3 +43,7 @@ export async function clearSession() {
 
 export const STATE_COOKIE = "shufflify_oauth_state";
 export const stateCookieOptions = () => ({ httpOnly: true, secure: secure(), sameSite: "lax" as const, path: "/", maxAge: 600 });
+
+/** Which Spotify app this browser logs in with: a Client ID, "shared" (Truffle's, for invitees), or unset (→ /setup). */
+export const CLIENT_COOKIE = "truffle_client";
+export const clientCookieOptions = () => ({ httpOnly: true, secure: secure(), sameSite: "lax" as const, path: "/", maxAge: 60 * 60 * 24 * 365 });

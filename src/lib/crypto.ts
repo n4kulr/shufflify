@@ -40,3 +40,9 @@ export function safeEqual(a: string, b: string): boolean {
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
+
+/** PKCE: a random verifier and its S256 challenge. */
+export function pkcePair() {
+  const verifier = randomToken(48);
+  return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
+}

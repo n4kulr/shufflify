@@ -10,6 +10,8 @@ export interface User {
   authorized_at: number;
   /** Space-separated scopes Spotify granted at the last login (null for logins before this was stored). */
   scopes: string | null;
+  /** The user's own Spotify app (PKCE), or null for Truffle's shared one. */
+  client_id: string | null;
 }
 
 export interface Schedule {
@@ -80,6 +82,7 @@ async function db(): Promise<Client> {
     .batch(["PRAGMA foreign_keys = ON", ...SCHEMA], "write")
     // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so "duplicate column" is expected.
     .then(() => client!.execute("ALTER TABLE users ADD COLUMN scopes TEXT").catch(() => {}))
+    .then(() => client!.execute("ALTER TABLE users ADD COLUMN client_id TEXT").catch(() => {}))
     .then(() => undefined);
   await ready;
   return client;
@@ -97,15 +100,18 @@ async function run(sql: string, args: (string | number | null)[] = []): Promise<
 // ── users ────────────────────────────────────────────────────────────────
 
 /** Called on every login. A login is a fresh authorization, which restarts Spotify's 6-month refresh-token clock. */
-export async function upsertUser(u: Omit<User, "authorized_at" | "scopes"> & { access_token: string; scopes?: string | null }) {
+export async function upsertUser(
+  u: Omit<User, "authorized_at" | "scopes" | "client_id"> & { access_token: string; scopes?: string | null; client_id?: string | null },
+) {
   const now = Date.now();
   await run(
-    `INSERT INTO users (id, display_name, refresh_token_enc, access_token, access_expires_at, authorized_at, created_at, scopes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO users (id, display_name, refresh_token_enc, access_token, access_expires_at, authorized_at, created_at, scopes, client_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET display_name = excluded.display_name,
        refresh_token_enc = excluded.refresh_token_enc, authorized_at = excluded.authorized_at,
-       access_token = excluded.access_token, access_expires_at = excluded.access_expires_at, scopes = excluded.scopes`,
-    [u.id, u.display_name, u.refresh_token_enc, u.access_token, u.access_expires_at, now, now, u.scopes ?? null],
+       access_token = excluded.access_token, access_expires_at = excluded.access_expires_at, scopes = excluded.scopes,
+       client_id = excluded.client_id`,
+    [u.id, u.display_name, u.refresh_token_enc, u.access_token, u.access_expires_at, now, now, u.scopes ?? null, u.client_id ?? null],
   );
 }
 
