@@ -120,18 +120,22 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
     }
   }
 
-  // "watch how": the demo video pops out over whatever tab they switch to (Safari, iPhone, Chrome, Firefox's own button).
-  async function popVideo() {
-    const v = video.current;
+  // "pop it out": the demo floats over whatever tab they switch to. Safari only allows this synchronously
+  // inside the tap itself (no awaiting first), so every branch below fires straight away.
+  function popVideo() {
+    const v = video.current as
+      | (HTMLVideoElement & { webkitSupportsPresentationMode?: (m: string) => boolean; webkitSetPresentationMode?: (m: string) => void })
+      | null;
     if (!v) return;
     v.muted = true;
-    await v.play().catch(() => {});
-    const webkit = v as HTMLVideoElement & { webkitSetPresentationMode?: (m: string) => void };
-    try {
-      if (document.pictureInPictureEnabled && v.requestPictureInPicture) await v.requestPictureInPicture();
-      else if (webkit.webkitSetPresentationMode) webkit.webkitSetPresentationMode("picture-in-picture");
-      else v.requestFullscreen?.();
-    } catch {
+    v.play().catch(() => {});
+    if (document.pictureInPictureElement === v) {
+      document.exitPictureInPicture().catch(() => {});
+    } else if (v.webkitSupportsPresentationMode?.("picture-in-picture") && v.webkitSetPresentationMode) {
+      v.webkitSetPresentationMode("picture-in-picture"); // Safari, macOS and iOS
+    } else if (document.pictureInPictureEnabled) {
+      v.requestPictureInPicture().catch(() => v.requestFullscreen?.().catch(() => {}));
+    } else {
       v.requestFullscreen?.().catch(() => {});
     }
   }
