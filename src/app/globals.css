@@ -326,8 +326,12 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
     repeating-linear-gradient(transparent 0 31px, rgba(77, 139, 255, 0.2) 31px 32px),
     var(--grain), #fffdf6;
 }
-.status { margin: -6px 0 0; font: 700 13px var(--mono); text-align: center; animation: paste 0.3s var(--pop) both; }
-.status small { display: block; margin-top: 4px; font: 500 13px var(--hand); color: var(--ink); }
+/* after a shuffle: the result and the coffee ask, side by side as two soft pills */
+.after { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; animation: paste 0.3s var(--pop) both; }
+.status { margin: 0; padding: 7px 12px; border-radius: 999px; font: 700 13px/1.2 var(--mono); }
+.status.good { background: rgba(31, 163, 80, 0.13); }
+.status.bad { background: rgba(255, 77, 61, 0.13); }
+.after-note { flex-basis: 100%; text-align: center; font: 500 13px var(--hand); color: var(--ink); }
 .perf { border: 0; height: 10px; margin: 0; color: var(--ink);
   background: radial-gradient(circle, currentColor 1.6px, transparent 2px) 0 50% / 12px 10px repeat-x; opacity: 0.5; }
 .row { display: flex; align-items: center; gap: 12px; }
@@ -376,8 +380,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .actions { display: flex; flex-direction: column; gap: 10px; }
 .open { display: flex; flex-direction: column; gap: 6px; }
 .open .btn { font-size: 15px; padding: 11px 18px; }
-/* a quiet thank-you after a shuffle: shows up, never competes with the buttons */
-.coffee-btn { align-self: center; margin-top: -4px; padding: 8px 18px; border-radius: 999px; background: var(--yellow) var(--grain); font-size: 15px; }
+.coffee-btn { padding: 7px 12px; border-radius: 999px; background: var(--yellow) var(--grain); font-size: 13px; line-height: 1.2; }
 .locked-note { margin: 0; font-size: 15px; }
 
 /* ── history (stamp album) ──────────────────────────── */

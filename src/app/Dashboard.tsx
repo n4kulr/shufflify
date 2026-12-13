@@ -448,22 +448,22 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                 </div>
 
                 {msg && (
-                  <p className={`status ${msg.ok ? "good" : "bad"}`} role="status">
-                    {msg.ok ? "✓ done · " : ""}
-                    {msg.text}
+                  <div className="after">
+                    <p className={`status ${msg.ok ? "good" : "bad"}`} role="status">
+                      {msg.ok ? "✓ " : ""}
+                      {msg.text}
+                    </p>
+                    {msg.ok && (
+                      <a className="btn coffee-btn" href={COFFEE_URL} target="_blank" rel="noreferrer">
+                        ☕ buy me a coffee
+                      </a>
+                    )}
                     {msg.note === "noscope" && (
-                      <small>
+                      <small className="after-note">
                         no cover yet: <a href="/api/auth/login">reconnect Spotify</a> once to allow it
                       </small>
                     )}
-                  </p>
-                )}
-
-                {msg?.ok && (
-                  <a className="btn coffee-btn" href={COFFEE_URL} target="_blank" rel="noreferrer">
-                    <Sketch delay={0.25} />
-                    ☕ buy me a coffee
-                  </a>
+                  </div>
                 )}
 
                 <hr className="perf" />
@@ -472,14 +472,8 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                   <span className="row-text">
                     daily reshuffle
                     <small>
-                      {daily && p.schedule?.lastRunDate ? (
-                        <>
-                          last {new Date(`${p.schedule.lastRunDate}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}
-                          {p.schedule.lastStatus !== "ok" && <span className="bad"> · failed</span>}
-                        </>
-                      ) : (
-                        "every morning"
-                      )}
+                      fresh order every morning
+                      {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <span className="bad"> · last one failed</span>}
                     </small>
                   </span>
                   <input type="checkbox" checked={daily} disabled={busy !== null} onChange={(e) => setDaily(e.target.checked)} />
