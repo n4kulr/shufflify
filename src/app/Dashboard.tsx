@@ -44,8 +44,8 @@ interface Data {
 type View = "grid" | "list";
 
 const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
-// Placeholder until the real page exists: set NEXT_PUBLIC_COFFEE_URL to your buymeacoffee.com link.
-const COFFEE_URL = process.env.NEXT_PUBLIC_COFFEE_URL || "https://buymeacoffee.com";
+// NEXT_PUBLIC_COFFEE_URL can point a fork at its own page.
+const COFFEE_URL = process.env.NEXT_PUBLIC_COFFEE_URL || "https://buymeacoffee.com/n4kulr";
 const VIEW_KEY = "shufflify:view";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
