@@ -32,7 +32,7 @@ export async function GET() {
           const s = parent ?? schedules.find((x) => x.playlist_id === p.id);
           return {
             id: p.id,
-            // Old-style "[shuffled] X" copies show as "X 🔀" now; Spotify catches up on their next shuffle.
+            // Old-style copies ("[shuffled] X", "X 🔀") show as "🔀 X" now; Spotify catches up on their next shuffle.
             name: isCopy ? copyName(p.name) : p.name,
             image: p.images?.[0]?.url ?? null, // largest first; covers render big in grid view
             total: playlistTotal(p),

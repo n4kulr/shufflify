@@ -34,16 +34,21 @@ export class ShuffleRefused extends Error {}
 
 export const todayUtc = () => new Date().toISOString().slice(0, 10);
 
-/** Copies are named "<original> 🔀". Older versions used a "[shuffled] " prefix; both are recognised. */
-export const COPY_MARK = " 🔀";
+/**
+ * Copies are named "🔀 <original>". Earlier versions used "<original> 🔀" and, before that, a
+ * "[shuffled] " prefix; all three are recognised, and an old-style copy is renamed on its next shuffle.
+ */
+export const COPY_MARK = "🔀 ";
+const OLD_SUFFIX = " 🔀";
 const LEGACY_PREFIX = "[shuffled] ";
-export const copyName = (name: string) => `${baseName(name)}${COPY_MARK}`;
-export const isCopyName = (name: string) => name.startsWith(LEGACY_PREFIX) || name.endsWith(COPY_MARK);
-/** "[shuffled] Mix 🔀" → "Mix". */
+export const copyName = (name: string) => `${COPY_MARK}${baseName(name)}`;
+export const isCopyName = (name: string) => name.startsWith(COPY_MARK) || name.startsWith(LEGACY_PREFIX) || name.endsWith(OLD_SUFFIX);
+/** "🔀 [shuffled] Mix 🔀" → "Mix". */
 export function baseName(name: string) {
   for (;;) {
-    if (name.startsWith(LEGACY_PREFIX)) name = name.slice(LEGACY_PREFIX.length);
-    else if (name.endsWith(COPY_MARK)) name = name.slice(0, -COPY_MARK.length);
+    if (name.startsWith(COPY_MARK)) name = name.slice(COPY_MARK.length);
+    else if (name.startsWith(LEGACY_PREFIX)) name = name.slice(LEGACY_PREFIX.length);
+    else if (name.endsWith(OLD_SUFFIX)) name = name.slice(0, -OLD_SUFFIX.length);
     else return name;
   }
 }
@@ -87,12 +92,12 @@ async function readShufflable(token: string, playlistId: string, seed: string) {
 }
 
 /**
- * Fisher–Yates shuffle a playlist with `seed` into the user's "<name> 🔀" copy.
+ * Fisher–Yates shuffle a playlist with `seed` into the user's "🔀 <name>" copy.
  *
  * - An original is only ever read; the result goes to its copy (created on first use).
  * - Picking a known copy reshuffles from its original into that same copy.
  * - Picking a copy Truffle has no record of (e.g. after "delete my data") reshuffles it in place,
- *   rather than creating "<name> 🔀 🔀".
+ *   rather than creating "🔀 🔀 <name>".
  * - The copy gets the original's cover, darkened, with a shuffle icon on it. That happens on manual
  *   runs and when a copy is first made, not on every daily run.
  */

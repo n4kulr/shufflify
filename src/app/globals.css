@@ -353,6 +353,12 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .seed-box input:focus { border-bottom-color: var(--green-2); background: rgba(244, 232, 66, 0.3); }
 .open { display: flex; flex-direction: column; gap: 6px; }
 .open .btn { font-size: 15px; padding: 11px 18px; }
+/* a quiet thank-you after a shuffle: shows up, never competes with the buttons */
+.coffee-link {
+  align-self: center; margin-top: -6px; padding: 4px 12px; border-radius: 999px; font: 500 15px var(--hand);
+  color: var(--muted); text-decoration: none; animation: paste 0.35s var(--pop) 0.2s both;
+}
+@media (hover: hover) { .coffee-link:hover { color: var(--ink); background: rgba(244, 232, 66, 0.45); } }
 .dice { position: relative; width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 0; border-radius: 10px; background: var(--lilac) var(--grain); cursor: pointer; padding: 0; }
 .dice svg { width: 26px; height: 26px; }
 .dice.r1 svg { animation: tumble 0.4s steps(4); }
@@ -449,7 +455,7 @@ footer .spacer { flex: 1; }
   .polaroid .tile-meta { font-size: 12px; align-self: start; }
   .polaroid .pd1, .polaroid .pd2 { display: none; }
   .polaroid .clip { right: 18px; top: -16px; height: 46px; }
-  .polaroid .stamp { top: 50%; font-size: 20px; }
+  .polaroid .stamp { top: 50%; left: 54px; font-size: 12px; padding: 4px 7px; border-width: 3px; }
   .controls { gap: 16px; padding: 22px 16px 18px 28px; }
   .controls-wrap::before { inset: 8px -4px -8px 4px; }
   .controls-wrap .ring { right: -10px; bottom: -34px; width: 84px; height: 84px; }

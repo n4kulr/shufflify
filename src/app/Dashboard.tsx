@@ -12,7 +12,7 @@ interface PlaylistView {
   owner: string;
   readable: boolean;
   owned: boolean;
-  /** Set when this is a shuffled copy ("<name> 🔀"): the name of the playlist it came from. */
+  /** Set when this is a shuffled copy ("🔀 <name>"): the name of the playlist it came from. */
   copyOf: string | null;
   schedule?: {
     enabled: boolean;
@@ -43,6 +43,8 @@ interface Data {
 type View = "grid" | "list";
 
 const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
+// Placeholder until the real page exists: set NEXT_PUBLIC_COFFEE_URL to your buymeacoffee.com link.
+const COFFEE_URL = process.env.NEXT_PUBLIC_COFFEE_URL || "https://buymeacoffee.com";
 const VIEW_KEY = "shufflify:view";
 const TILTS = [-1.8, 1.2, -0.8, 1.6, -1.3, 0.9];
 
@@ -365,7 +367,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
               </p>
             ) : (
               <>
-                <p className="lede">{p.copyOf ? `from ${p.copyOf}` : `into ${p.name} 🔀`}</p>
+                <p className="lede">{p.copyOf ? `from ${p.copyOf}` : `into 🔀 ${p.name}`}</p>
 
                 <div className="field">
                   <label htmlFor="seed" className="field-label">
@@ -416,6 +418,12 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                       open in Spotify ↗
                     </a>
                   </div>
+                )}
+
+                {msg?.ok && (
+                  <a className="coffee-link" href={COFFEE_URL} target="_blank" rel="noreferrer">
+                    ☕ buy me a coffee
+                  </a>
                 )}
 
                 <hr className="perf" />

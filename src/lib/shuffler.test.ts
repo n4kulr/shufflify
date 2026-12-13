@@ -108,7 +108,7 @@ describe("runAndRecord", () => {
     expect(copyId).not.toBe(SRC);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "abcd-efgh"));
     expect(sp.playlists[SRC]).toEqual(uris); // original untouched
-    expect(sp.created[0].name).toBe("Src 🔀");
+    expect(sp.created[0].name).toBe("🔀 Src");
     expect(first.result.cover).toBe("set");
     expect(Buffer.from(sp.covers[copyId], "base64").subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8])); // a JPEG
     expect(sp.covers[SRC]).toBeUndefined();
@@ -149,12 +149,12 @@ describe("already-shuffled playlists", () => {
     if (!first.ok) throw new Error(first.error);
     const copyId = first.result.targetPlaylistId;
 
-    const again = await runAndRecord({ userId: "u1", playlistId: copyId, playlistName: "Src 🔀", seed: "two", trigger: "manual" });
+    const again = await runAndRecord({ userId: "u1", playlistId: copyId, playlistName: "🔀 Src", seed: "two", trigger: "manual" });
     expect(again.ok && again.result.targetPlaylistId).toBe(copyId);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "two"));
-    expect(sp.details[copyId].name).toBe("Src 🔀");
+    expect(sp.details[copyId].name).toBe("🔀 Src");
     expect(sp.details[copyId].description).toMatch(/^Truly shuffled by Truffle\. .*Seed: two/);
-    expect(sp.created.every((c) => c.name === "Src 🔀")).toBe(true);
+    expect(sp.created.every((c) => c.name === "🔀 Src")).toBe(true);
     expect(sp.playlists[SRC]).toEqual(uris);
   });
 
@@ -166,7 +166,7 @@ describe("already-shuffled playlists", () => {
     const r = await runAndRecord({ userId: "u1", playlistId: orphan, playlistName: "[shuffled] Old Mix", seed: "s1", trigger: "manual" });
     expect(r.ok && r.result.targetPlaylistId).toBe(orphan);
     expect(sp.playlists[orphan]).toEqual(shuffle(songs, "s1"));
-    expect(sp.details[orphan].name).toBe("Old Mix 🔀");
+    expect(sp.details[orphan].name).toBe("🔀 Old Mix");
     expect(r.ok && r.result.cover).toBe("skipped"); // its cover may already be ours
     expect(creates(sp.calls)).toBe(0);
   });
@@ -178,7 +178,7 @@ describe("already-shuffled playlists", () => {
     const sp = fakeSpotify({
       extra: [
         { id: src, name: "Mix", uris: songs },
-        { id: leftover, name: "[shuffled] Mix", uris: songs.slice(0, 3) },
+        { id: leftover, name: "Mix 🔀", uris: songs.slice(0, 3) }, // named the way the previous version did
       ],
     });
 
@@ -188,7 +188,7 @@ describe("already-shuffled playlists", () => {
     expect(sp.playlists[src]).toEqual(songs);
     expect(creates(sp.calls)).toBe(0);
     expect((await db.getSchedule("u1", src))?.target_playlist_id).toBe(leftover);
-    expect(sp.details[leftover].name).toBe("Mix 🔀");
+    expect(sp.details[leftover].name).toBe("🔀 Mix");
   });
 
   it("a missing image-upload scope doesn't fail the shuffle", async () => {

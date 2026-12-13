@@ -3,15 +3,12 @@ import sharp from "sharp";
 const SIZE = 640;
 const MAX_BASE64 = 256 * 1024; // Spotify's limit for a cover upload
 
-// The wordmark's crossing arrows (viewBox 50×40), drawn green over a thick ink outline.
-const ARROWS = `<path d="M5 9h5c11 0 14 22 25 22h4"/><path d="M5 31h5c11 0 14-22 25-22h4"/><path d="M39 25l6 6-6 6"/><path d="M39 3l6 6-6 6"/>`;
-const SCALE = 6.4; // 50 × 6.4 = 320px wide, half the cover
+// A plain white shuffle glyph (viewBox 32), centred at half the cover's width.
+const GLYPH = `<path d="M5 10.5h3.5c5 0 7.5 11 12.5 11h4M22 18l3.5 3.5L22 25"/><path d="M5 21.5h3.5c5 0 7.5-11 12.5-11h4M22 7l3.5 3.5L22 14"/>`;
+const SCALE = 10; // 32 × 10 = 320px
 const OVERLAY = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}">
-  <rect width="${SIZE}" height="${SIZE}" fill="#0b0b0b" fill-opacity="0.55"/>
-  <g transform="translate(${(SIZE - 50 * SCALE) / 2} ${(SIZE - 40 * SCALE) / 2}) scale(${SCALE})" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <g stroke="#121212" stroke-width="11">${ARROWS}</g>
-    <g stroke="#1ed760" stroke-width="6">${ARROWS}</g>
-  </g>
+  <rect width="${SIZE}" height="${SIZE}" fill="#0b0b0b" fill-opacity="0.5"/>
+  <g transform="translate(${(SIZE - 32 * SCALE) / 2} ${(SIZE - 32 * SCALE) / 2}) scale(${SCALE})" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${GLYPH}</g>
 </svg>`);
 
 async function base(imageUrl: string | null) {
@@ -23,7 +20,7 @@ async function base(imageUrl: string | null) {
   return sharp({ create: { width: SIZE, height: SIZE, channels: 3, background: "#2c6a52" } });
 }
 
-/** The original's cover, darkened, with the shuffle arrows on top: a base64 JPEG ready for Spotify. */
+/** The original's cover, darkened, with a white shuffle icon on top: a base64 JPEG ready for Spotify. */
 export async function shuffledCover(imageUrl: string | null): Promise<string> {
   const flat = await (await base(imageUrl)).composite([{ input: OVERLAY }]).png().toBuffer();
   for (const quality of [85, 70, 55, 40]) {
