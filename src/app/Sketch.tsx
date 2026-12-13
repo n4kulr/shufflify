@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
  */
 export default function Sketch({ delay = 0 }: { delay?: number }) {
   const ref = useRef<SVGSVGElement>(null);
-  const [shape, setShape] = useState<{ w: number; h: number; d: [string, string]; len: number } | null>(null);
+  const [shape, setShape] = useState<{ w: number; h: number; d: [string, string | null]; len: number } | null>(null);
 
   useEffect(() => {
     const el = ref.current?.parentElement;
@@ -21,7 +21,9 @@ export default function Sketch({ delay = 0 }: { delay?: number }) {
       size = `${w}x${h}`;
       const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, h / 2, w / 2);
       // Redraws on resize keep the same mounted <path>, so the pen animation doesn't replay.
-      setShape({ w, h, d: [outline(w, h, r, 1), outline(w, h, r, 0.6)], len: perimeter(w, h, r) });
+      const len = perimeter(w, h, r);
+      // Big cards get a faint second pass, like going over a line once; small controls just one clean stroke.
+      setShape({ w, h, d: [outline(w, h, r, 1), len > 700 ? outline(w, h, r, 1.2) : null], len });
     };
     draw();
     const ro = new ResizeObserver(draw);
@@ -29,7 +31,7 @@ export default function Sketch({ delay = 0 }: { delay?: number }) {
     return () => ro.disconnect();
   }, []);
 
-  const dur = shape ? Math.min(Math.max(shape.len / 1100, 0.35), 0.9) : 0;
+  const dur = shape ? Math.min(Math.max(shape.len / 900, 0.5), 1.1) : 0;
   return (
     <svg
       ref={ref}
@@ -42,7 +44,7 @@ export default function Sketch({ delay = 0 }: { delay?: number }) {
       {shape && (
         <>
           <path d={shape.d[0]} pathLength={1} />
-          <path d={shape.d[1]} pathLength={1} className="pass2" />
+          {shape.d[1] && <path d={shape.d[1]} pathLength={1} className="pass2" />}
         </>
       )}
     </svg>
@@ -92,27 +94,36 @@ function along(w: number, h: number, r: number, s: number): [number, number, num
 }
 
 /**
- * One hand-drawn loop: the line drifts in and out a little (two slow random waves), starts at a
- * random spot and overshoots its own start, the way a pen never quite closes a shape.
+ * One hand-drawn loop. Kept calm on purpose: the line breathes by well under a pixel (two slow
+ * waves), starts near the top-left like a pen would, and closes with a short, tidy overlap.
+ * Points are joined with quadratic curves through their midpoints, so there are no kinks.
  */
 function outline(w: number, h: number, r: number, amp: number) {
   const P = perimeter(w, h, r);
   const rand = Math.random;
   const waves = [
-    { k: 2 + Math.floor(rand() * 3), a: (0.8 + rand() * 0.6) * amp, p: rand() * 6.28 },
-    { k: 6 + Math.floor(rand() * 5), a: (0.4 + rand() * 0.4) * amp, p: rand() * 6.28 },
+    { k: 1 + Math.floor(rand() * 2), a: (0.45 + rand() * 0.25) * amp, p: rand() * 6.28 },
+    { k: 3 + Math.floor(rand() * 2), a: (0.15 + rand() * 0.15) * amp, p: rand() * 6.28 },
   ];
-  const start = rand() * P;
-  const over = 10 + rand() * 18;
-  const drift = (rand() < 0.5 ? -1 : 1) * (1 + rand() * 1.5) * amp;
-  const step = 5;
-  const pts: string[] = [];
+  const start = (rand() * 0.06 - 0.03) * P; // around the top-left corner
+  const over = 5 + rand() * 5;
+  const drift = (rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 0.5) * amp; // the end lands just beside the start
+  const step = Math.max(6, Math.min(12, P / 90));
+  const pts: [number, number][] = [];
   for (let s = 0; s <= P + over; s += step) {
     const t = (start + s) / P;
     let off = waves.reduce((sum, v) => sum + v.a * Math.sin(t * v.k * 2 * Math.PI + v.p), 0);
     off += (drift * s) / (P + over);
     const [x, y, nx, ny] = along(w, h, r, start + s);
-    pts.push(`${(x + nx * off).toFixed(1)} ${(y + ny * off).toFixed(1)}`);
+    pts.push([x + nx * off, y + ny * off]);
   }
-  return `M${pts.join("L")}`;
+  const f = (n: number) => n.toFixed(1);
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x, y] = pts[i];
+    const [nx, ny] = pts[i + 1];
+    d += `Q${f(x)} ${f(y)} ${f((x + nx) / 2)} ${f((y + ny) / 2)}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d}L${f(last[0])} ${f(last[1])}`;
 }

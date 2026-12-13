@@ -146,8 +146,8 @@ export function InkFilters() {
   return (
     <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
       <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" />
-        <feDisplacementMap in="SourceGraphic" scale="3.5" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="1" seed="7" />
+        <feDisplacementMap in="SourceGraphic" scale="1.8" />
       </filter>
       <filter id="crayon" x="-5%" y="-5%" width="110%" height="110%">
         <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="grain" />
