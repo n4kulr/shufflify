@@ -440,7 +440,6 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                   {copyLink && (
                     <div className="open">
                       <a className="btn block" href={copyLink} target="_blank" rel="noreferrer">
-                        <Sketch delay={0.6} />
                         open in Spotify ↗
                       </a>
                     </div>

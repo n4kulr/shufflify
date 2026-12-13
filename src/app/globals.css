@@ -379,7 +379,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 /* shuffle and its result stay together; the status line sits under both */
 .actions { display: flex; flex-direction: column; gap: 10px; }
 .open { display: flex; flex-direction: column; gap: 6px; }
-.open .btn { font-size: 15px; padding: 11px 18px; }
+.open .btn { font-size: 15px; padding: 11px 18px; background: #e6e2d8 var(--grain); }
 .coffee-btn { padding: 7px 12px; border-radius: 999px; background: var(--yellow) var(--grain); font-size: 13px; line-height: 1.2; }
 .locked-note { margin: 0; font-size: 15px; }
 
