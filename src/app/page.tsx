@@ -14,8 +14,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
     <>
       <main className="landing">
         <header className="hero">
-          <Wordmark size="lg" />
-          <span className="hero-tag">true shuffle</span>
+          <Wordmark size="lg" tag="true shuffle" />
           <Sparkle className="sticker s1 yellow" sticker />
           <Note className="sticker s2 pink" sticker />
           <Sparkle className="sticker s3 green" sticker />
