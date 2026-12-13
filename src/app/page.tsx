@@ -41,7 +41,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
             </a>
             <span className="scribble">{signedIn ? "welcome back ✿" : "it’s free ✿ originals never touched"}</span>
             <p className="pitch">
-              <b>Spotify’s shuffle keeps replaying the same songs.</b> Truffle gives every song an equal shot.
+              Spotify’s shuffle isn’t truly random. Truffle shuffles with a random seed, so every song gets an equal chance.
             </p>
           </div>
         </div>
