@@ -430,11 +430,22 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                   </div>
                 )}
 
-                <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
-                  <Sketch delay={0.35} />
-                  <ShuffleArrows className="btn-icon" />
-                  {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
-                </button>
+                <div className="actions">
+                  <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
+                    <Sketch delay={0.35} />
+                    <ShuffleArrows className="btn-icon" />
+                    {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
+                  </button>
+
+                  {copyLink && (
+                    <div className="open">
+                      <a className="btn block" href={copyLink} target="_blank" rel="noreferrer">
+                        <Sketch delay={0.6} />
+                        open in Spotify ↗
+                      </a>
+                    </div>
+                  )}
+                </div>
 
                 {msg && (
                   <p className={`status ${msg.ok ? "good" : "bad"}`} role="status">
@@ -446,15 +457,6 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                       </small>
                     )}
                   </p>
-                )}
-
-                {copyLink && (
-                  <div className="open">
-                    <a className="btn block" href={copyLink} target="_blank" rel="noreferrer">
-                      <Sketch delay={0.6} />
-                      open in Spotify ↗
-                    </a>
-                  </div>
                 )}
 
                 {msg?.ok && (

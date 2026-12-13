@@ -372,6 +372,8 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 }
 .deck-card img, .deck-blank { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
 .deck.done .deck-card { transition-duration: 0.45s; }
+/* shuffle and its result stay together; the status line sits under both */
+.actions { display: flex; flex-direction: column; gap: 10px; }
 .open { display: flex; flex-direction: column; gap: 6px; }
 .open .btn { font-size: 15px; padding: 11px 18px; }
 /* a quiet thank-you after a shuffle: shows up, never competes with the buttons */
