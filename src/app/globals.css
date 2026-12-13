@@ -71,12 +71,16 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .error a { font-weight: 700; }
 
 /* ── hand-inked outlines ─────────────────────────────
-   Instead of a hard drop shadow, every card gets an ink line run through the #rough SVG
-   filter (see InkFilters), so the edges wobble like they were traced with a marker. */
-:is(.btn, .search, .seg, .back, .dice, .grid .tile, .list .tile, .polaroid, .controls, .error, .hint-chip)::before {
-  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none;
-  border: 2.5px solid var(--ink); border-radius: inherit; filter: url(#rough);
+   No drop shadows: every card and button gets a <Sketch/>, a pen line that draws itself
+   around it with a fresh wobble on every mount. */
+.sketch { position: absolute; left: 0; top: 0; z-index: 4; overflow: visible; pointer-events: none; }
+.sketch path {
+  fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: pen var(--dur) cubic-bezier(0.5, 0.05, 0.35, 1) var(--delay) forwards;
 }
+.sketch .pass2 { stroke-width: 1.3; opacity: 0.45; animation-delay: calc(var(--delay) + var(--dur) * 0.7); }
+@keyframes pen { to { stroke-dashoffset: 0; } }
 
 /* ── doodles + collage assets ────────────────────── */
 .asset { display: block; position: absolute; pointer-events: none; }
@@ -199,7 +203,14 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 @keyframes arcs { from { opacity: 0.35; } to { opacity: 0.95; } }
 @keyframes spin { to { rotate: 360deg; } }
 .scribble { font: 500 15px var(--hand); color: var(--on-mat); transform: rotate(-2deg); }
-.fine { margin: 0; max-width: 60ch; text-align: center; font-size: 12px; color: var(--on-mat); opacity: 0.75; }
+.fine-print {
+  max-width: 1060px; margin: 0 auto; padding: 36px 20px 48px; border-top: 2.5px dashed var(--on-mat); color: var(--on-mat);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 40px; font-size: 13px;
+}
+.fine-print h2 { margin: 0 0 6px; font: 500 17px var(--hand); }
+.fine-print p { margin: 0; opacity: 0.8; line-height: 1.55; }
+.fine-print a { font-weight: 700; }
+.fine-print .fine-sign { grid-column: 1 / -1; font: 400 12px var(--mono); opacity: 0.6; }
 
 /* ── app shell ──────────────────────────────────── */
 .app { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
@@ -382,24 +393,60 @@ a.hint-chip:hover { background: var(--hatch), var(--green); }
 .crossed { width: 18px; height: 18px; flex: none; color: var(--red); position: relative; }
 .locked-note { margin: 0; font-size: 15px; }
 
-/* ── history (receipt) ──────────────────────────── */
+/* ── history (stamp album) ──────────────────────────── */
 .history { margin: 64px 0 0; }
 .history summary { color: var(--on-mat); cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 12px; font: 800 22px var(--display); letter-spacing: -0.02em; }
 .history summary::-webkit-details-marker { display: none; }
 .history summary::before { content: "▸"; display: inline-block; transition: transform 0.2s var(--pop); }
 .history[open] summary::before { transform: rotate(90deg); }
-.receipt {
-  margin-top: 18px; max-width: 640px; background: var(--card) var(--grain); rotate: -0.6deg;
-  padding: 16px 20px 22px; font-family: var(--mono); font-size: 13px; animation: paste 0.35s var(--pop) both;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 95% calc(100% - 8px), 90% 100%, 85% calc(100% - 8px), 80% 100%, 75% calc(100% - 8px), 70% 100%, 65% calc(100% - 8px), 60% 100%, 55% calc(100% - 8px), 50% 100%, 45% calc(100% - 8px), 40% 100%, 35% calc(100% - 8px), 30% 100%, 25% calc(100% - 8px), 20% 100%, 15% calc(100% - 8px), 10% 100%, 5% calc(100% - 8px), 0 100%);
+/* the album page: stamps held on with little glassine hinges */
+.album {
+  position: relative; margin-top: 18px; padding: 18px 22px 26px; border-radius: 6px; overflow-x: clip;
+  background: var(--grain), #fbf7ec; animation: paste 0.35s var(--pop) both;
 }
-.receipt-head { margin: 0 0 10px; color: var(--muted); text-align: center; border-bottom: 2px dashed var(--ink); padding-bottom: 10px; }
-.receipt ul { list-style: none; margin: 0; padding: 0; }
-.receipt li { display: grid; grid-template-columns: 1fr auto auto 20px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--dot); }
-.r-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.r-meta { color: var(--muted); white-space: nowrap; }
-.copyable { cursor: copy; }
-.copyable:active { background: var(--yellow); }
+.album-head { margin: 0 0 18px; font: 500 15px var(--hand); color: var(--muted); }
+.stamps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 30px 22px; }
+.stamps li { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.pstamp { position: relative; border: 0; padding: 0; background: none; cursor: copy; rotate: var(--tilt); transition: rotate 0.2s var(--pop), scale 0.2s var(--pop); }
+.pstamp:hover { rotate: 0deg; scale: 1.06; }
+.pstamp:active { scale: 0.96; }
+/* perforated edge: holes punched round the 7px border, solid inside */
+.stamp-face {
+  position: relative; display: block; width: 128px; padding: 13px; background: #fffdf8;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, radial-gradient(4.2px at 6px 6px, #0000 96%, #000) -6px -6px / 12px 12px round;
+  mask: linear-gradient(#000 0 0) content-box, radial-gradient(4.2px at 6px 6px, #0000 96%, #000) -6px -6px / 12px 12px round;
+  -webkit-mask-composite: source-over; mask-composite: add;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.15));
+}
+.stamp-face img, .stamp-blank { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; outline: 1.5px solid var(--ink); outline-offset: -1px; }
+.stamp-blank { display: grid; place-items: center; background: repeating-linear-gradient(45deg, var(--lilac) 0 8px, #d8c1ff 8px 16px); }
+.stamp-blank svg { width: 40%; height: 40%; color: var(--ink); }
+.stamp-issuer {
+  position: absolute; left: 17px; top: 17px; padding: 1px 4px; background: #fffdf8; font: 700 8px var(--mono);
+  text-transform: uppercase; letter-spacing: 0.12em;
+}
+.stamp-value {
+  display: block; margin-top: 5px; font: 700 11px/1.1 var(--mono); text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hinge {
+  position: absolute; z-index: 2; left: 50%; top: -7px; width: 44px; height: 16px; translate: -50% 0; rotate: -2deg;
+  background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.08);
+}
+.postmark {
+  position: absolute; z-index: 3; right: -40px; top: 46px; width: 112px; rotate: -12deg; pointer-events: none;
+  fill: none; stroke: #1c2a5a; stroke-width: 2.6; opacity: 0.85; filter: url(#crayon);
+}
+.postmark text { fill: #1c2a5a; stroke: none; font-family: var(--mono); font-weight: 700; }
+.postmark.bad { stroke: var(--red); opacity: 0.9; }
+.postmark.bad text { fill: var(--red); }
+.stamp-copied {
+  position: absolute; z-index: 5; left: 50%; top: 42%; translate: -50% -50%; rotate: -10deg;
+  padding: 3px 8px; border: 2.5px solid var(--green-2); border-radius: 4px; background: rgba(255, 255, 255, 0.85);
+  font: 800 13px var(--display); text-transform: uppercase; color: var(--green-2); animation: stamp 0.3s var(--pop) both;
+}
+.stamp-caption { display: flex; flex-direction: column; align-items: center; max-width: 100%; text-align: center; font: 400 11px var(--mono); color: var(--muted); }
+.stamp-caption b { max-width: 100%; font: 800 13px/1.2 var(--display); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 footer { color: var(--on-mat); display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 32px 0 44px; margin-top: 64px; border-top: 2.5px dashed var(--on-mat); font-size: 14px; }
 footer form { margin: 0; }
@@ -415,6 +462,7 @@ footer .spacer { flex: 1; }
 @media (max-width: 640px) {
   .cta-row { flex-direction: column; gap: 28px; }
   .landing { gap: 44px; }
+  .fine-print { grid-template-columns: minmax(0, 1fr); padding: 28px 16px 40px; }
   .app { padding: 0 16px; }
   .topbar { flex-wrap: wrap; }
   .search { order: 3; width: 100%; }
@@ -443,8 +491,10 @@ footer .spacer { flex: 1; }
   .controls .ring { right: -20px; bottom: -30px; width: 90px; height: 90px; }
   .perf { margin: 0 -16px; }
   .seed-box input { width: 120px; }
-  .receipt li { grid-template-columns: 1fr auto 20px; }
-  .r-meta { display: none; }
+  .album { padding: 16px 14px 22px; }
+  .stamps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; }
+  .stamp-face { width: 116px; }
+  .postmark { right: -18px; top: 52px; width: 86px; }
   footer .spacer { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

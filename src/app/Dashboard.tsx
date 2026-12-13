@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import Sketch from "./Sketch";
 import { CoffeeRing, Die, Dymo, Note, Paperclip, ScribbleArrow, ScribbleStar, ShuffleArrows, Sparkle, Staples, Tape, Wordmark } from "./ui";
 
 interface PlaylistView {
@@ -24,6 +25,7 @@ interface PlaylistView {
 
 interface RunView {
   id: number;
+  playlist_id: string;
   playlist_name: string;
   seed: string;
   trigger: "manual" | "daily";
@@ -117,6 +119,7 @@ export default function Dashboard() {
           <Wordmark />
         </a>
         <label className="search">
+          <Sketch delay={0.1} />
           <svg viewBox="0 0 24 24" aria-hidden>
             <circle cx="10.5" cy="10.5" r="6.5" />
             <path d="M15.5 15.5L20 20" />
@@ -134,6 +137,7 @@ export default function Dashboard() {
 
       {data && data.user.reconnectBy - Date.now() < 14 * 864e5 && (
         <p className="error">
+          <Sketch />
           Spotify makes us reconnect every 6 months. Daily shuffles stop{" "}
           {new Date(data.user.reconnectBy).toLocaleDateString(undefined, { dateStyle: "medium" })}.{" "}
           <a href="/api/auth/login">reconnect →</a>
@@ -142,6 +146,7 @@ export default function Dashboard() {
 
       {error && (
         <p className="error">
+          <Sketch />
           {error}{" "}
           <button className="link" onClick={load}>
             retry
@@ -182,7 +187,7 @@ export default function Dashboard() {
             </button>
           )}
 
-          <History runs={data.runs} />
+          <History runs={data.runs} playlists={data.playlists} />
         </>
       )}
 
@@ -211,6 +216,7 @@ function PlaylistList({ items, all, view, onPick }: { items: PlaylistView[]; all
         return (
           <li key={p.id} style={{ "--i": Math.min(i, 24), "--tilt": `${TILTS[k % TILTS.length]}deg` } as CSSProperties}>
             <button className={`tile${p.readable ? "" : " locked"}`} onClick={() => onPick(p.id)}>
+              <Sketch delay={0.15 + Math.min(i, 24) * 0.035} />
               {view === "grid" && <Tape tone={TAPES[k % TAPES.length]} className="top" />}
               <Cover p={p} />
               <span className="tile-text">
@@ -232,6 +238,7 @@ function PlaylistList({ items, all, view, onPick }: { items: PlaylistView[]; all
 function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
   return (
     <div className="seg" role="radiogroup" aria-label="Layout">
+      <Sketch delay={0.2} />
       <button role="radio" aria-checked={view === "grid"} title="Grid" onClick={() => onChange("grid")}>
         <svg viewBox="0 0 16 16" aria-hidden>
           <rect x="1.5" y="1.5" width="5" height="5" rx="1" />
@@ -329,10 +336,12 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
     <div className={`scrim${closing ? " closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={p.name} tabIndex={-1} ref={sheetRef}>
         <button className="back" onClick={close}>
+          <Sketch />
           ← back
         </button>
 
         <div className={`polaroid big${busy === "shuffle" ? " riffling" : ""}`}>
+          <Sketch delay={0.1} />
           <Tape tone={tape} className="tl" />
           <Tape tone={TAPES[(TAPES.indexOf(tape) + 2) % TAPES.length]} className="tr" />
           <Cover p={p} />
@@ -353,6 +362,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
 
         <div className="controls-wrap">
         <div className="controls">
+          <Sketch delay={0.2} />
           <Staples className="staples" />
           <CoffeeRing className="ring" />
           {!p.readable ? (
@@ -368,6 +378,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
                 press
               </span>
               <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
+                <Sketch delay={0.45} />
                 <ShuffleArrows className="btn-icon" />
                 {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
               </button>
@@ -410,6 +421,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
                       setSeed(rollSeed());
                     }}
                   >
+                    <Sketch delay={0.6} />
                     <Die />
                   </button>
                 </span>
@@ -424,6 +436,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
 
               {copyLink ? (
                 <a className="hint-chip" href={copyLink} target="_blank" rel="noreferrer">
+                  <Sketch delay={0.7} />
                   <ShuffleArrows className="crossed" />
                   <span>
                     open the copy, play with shuffle <b>off</b> ↗
@@ -431,6 +444,7 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
                 </a>
               ) : (
                 <p className="hint-chip">
+                  <Sketch delay={0.7} />
                   <ShuffleArrows className="crossed" />
                   <span>
                     play the copy with shuffle <b>off</b>
@@ -446,30 +460,88 @@ function Panel({ p, tape, onClose, onChanged }: { p: PlaylistView; tape: (typeof
   );
 }
 
-function History({ runs }: { runs: RunView[] }) {
+/** Recent shuffles as a stamp album: one stamp per run, with its playlist's cover and a postmark. */
+function History({ runs, playlists }: { runs: RunView[]; playlists: PlaylistView[] }) {
+  const [copied, setCopied] = useState<number | null>(null);
   if (runs.length === 0) return null;
+  const cover = new Map(playlists.map((p) => [p.id, p.image]));
+
+  function copy(r: RunView) {
+    navigator.clipboard?.writeText(r.seed);
+    setCopied(r.id);
+    setTimeout(() => setCopied((c) => (c === r.id ? null : c)), 1200);
+  }
+
   return (
     <details className="history">
       <summary>
         recent shuffles <Dymo>{runs.length}</Dymo>
       </summary>
-      <div className="receipt">
-        <p className="receipt-head">tap a seed to copy it</p>
-        <ul>
-          {runs.map((r) => (
-            <li key={r.id}>
-              <span className="r-name">{r.playlist_name}</span>
-              <code className="copyable" title="Copy seed" onClick={() => navigator.clipboard?.writeText(r.seed)}>
-                {r.seed}
-              </code>
-              <span className="r-meta">
-                {r.trigger} · {r.track_count || "—"} · {new Date(r.ran_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-              </span>
-              <span className={r.status === "ok" ? "good" : "bad"}>{r.status === "ok" ? "✓" : r.status.replace(/^error: /, "")}</span>
-            </li>
-          ))}
+      <div className="album">
+        <Sketch />
+        <p className="album-head">tap a stamp to copy its seed</p>
+        <ul className="stamps">
+          {runs.map((r, i) => {
+            const ok = r.status === "ok";
+            const img = cover.get(r.playlist_id);
+            return (
+              <li key={r.id} style={{ "--tilt": `${TILTS[i % TILTS.length] * 1.4}deg` } as CSSProperties}>
+                <button className="pstamp" title={ok ? `Copy seed ${r.seed}` : r.status} onClick={() => copy(r)}>
+                  <span className="hinge" aria-hidden />
+                  <span className="stamp-face">
+                    {img ? (
+                      <img src={img} alt="" loading="lazy" />
+                    ) : (
+                      <span className="stamp-blank">
+                        <Note />
+                      </span>
+                    )}
+                    <span className="stamp-issuer">truffle</span>
+                    <span className="stamp-value">{r.seed}</span>
+                  </span>
+                  <Postmark date={r.ran_at} label={ok ? (r.trigger === "daily" ? "daily" : "by hand") : "returned"} bad={!ok} />
+                  {copied === r.id && <span className="stamp-copied">copied</span>}
+                </button>
+                <span className="stamp-caption">
+                  <b>{r.playlist_name}</b>
+                  {ok ? `${r.track_count} tracks` : r.status.replace(/^error: /, "")}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </details>
+  );
+}
+
+/** Round cancellation mark: label around the top, date in the middle, wavy lines trailing off. */
+function Postmark({ date, label, bad }: { date: number; label: string; bad: boolean }) {
+  const d = new Date(date);
+  const day = d.toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
+  const id = `pm-${date}`;
+  return (
+    <svg viewBox="0 0 150 70" className={`postmark${bad ? " bad" : ""}`} aria-hidden>
+      <defs>
+        <path id={id} d="M12 35a23 23 0 0 1 46 0" />
+      </defs>
+      <circle cx="35" cy="35" r="30" />
+      <circle cx="35" cy="35" r="19" strokeWidth="1.4" />
+      <text fontSize="9" letterSpacing="1">
+        <textPath href={`#${id}`} startOffset="50%" textAnchor="middle">
+          {label.toUpperCase()}
+        </textPath>
+      </text>
+      <text x="35" y="39" fontSize="11" textAnchor="middle">
+        {day}
+      </text>
+      <text x="35" y="55" fontSize="7" textAnchor="middle">
+        {d.getFullYear()}
+      </text>
+      <path d="M68 20c9-5 17 5 26 0s17-5 26 0 17 5 26 0" />
+      <path d="M68 30c9-5 17 5 26 0s17-5 26 0 17 5 26 0" />
+      <path d="M68 40c9-5 17 5 26 0s17-5 26 0 17 5 26 0" />
+      <path d="M68 50c9-5 17 5 26 0s17-5 26 0 17 5 26 0" />
+    </svg>
   );
 }

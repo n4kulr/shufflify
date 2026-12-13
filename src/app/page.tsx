@@ -1,4 +1,5 @@
 import { getSessionUser } from "@/lib/session";
+import Sketch from "./Sketch";
 import { CoffeeRing, Dymo, Note, ScribbleArrow, ScribbleStar, Sparkle, Wordmark } from "./ui";
 import VinylStack from "./VinylStack";
 
@@ -10,37 +11,67 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   const signedIn = !!(await getSessionUser());
 
   return (
-    <main className="landing">
-      <header className="hero">
-        <Wordmark size="lg" />
-        <Dymo className="hero-tag">true random</Dymo>
-        <Sparkle className="d1 yellow" />
-        <Note className="d2 pink" />
-        <Sparkle className="d3 green" />
-      </header>
-      <CoffeeRing className="landing-ring" />
-      <ScribbleStar className="landing-star" />
+    <>
+      <main className="landing">
+        <header className="hero">
+          <Wordmark size="lg" />
+          <Dymo className="hero-tag">true random</Dymo>
+          <Sparkle className="d1 yellow" />
+          <Note className="d2 pink" />
+          <Sparkle className="d3 green" />
+        </header>
+        <CoffeeRing className="landing-ring" />
+        <ScribbleStar className="landing-star" />
 
-      {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="error">
+            <Sketch />
+            {error}
+          </p>
+        )}
 
-      <div className="cta-row">
-        <VinylStack />
-        <div className="cta">
-          <ScribbleArrow className="cta-arrow" />
-          <a className="btn green lg" href={signedIn ? "/app" : "/api/auth/login"}>
-            <svg viewBox="0 0 24 24" className="btn-icon" aria-hidden>
-              <circle cx="12" cy="12" r="11" fill="var(--ink)" />
-              <path d="M9.5 7.5v9l7-4.5z" fill="var(--green)" />
-            </svg>
-            {signedIn ? "continue" : "log in with spotify"}
-          </a>
-          <span className="scribble">{signedIn ? "welcome back ✿" : "it’s free ✿ originals never touched"}</span>
+        <div className="cta-row">
+          <VinylStack />
+          <div className="cta">
+            <ScribbleArrow className="cta-arrow" />
+            <a className="btn green lg" href={signedIn ? "/app" : "/api/auth/login"}>
+              <Sketch delay={0.3} />
+              <svg viewBox="0 0 24 24" className="btn-icon" aria-hidden>
+                <circle cx="12" cy="12" r="11" fill="var(--ink)" />
+                <path d="M9.5 7.5v9l7-4.5z" fill="var(--green)" />
+              </svg>
+              {signedIn ? "continue" : "log in with spotify"}
+            </a>
+            <span className="scribble">{signedIn ? "welcome back ✿" : "it’s free ✿ originals never touched"}</span>
+          </div>
         </div>
-      </div>
+      </main>
 
-      <p className="fine">
-        Not affiliated with Spotify. We keep an encrypted Spotify token only so daily reshuffles can run. You can delete it anytime.
-      </p>
-    </main>
+      {/* Below the fold on purpose: the first screen is just the app. */}
+      <footer className="fine-print">
+        <section>
+          <h2>what we keep</h2>
+          <p>
+            Your Spotify login token, encrypted, so daily reshuffles can run while you’re away. Plus which playlists you shuffle, their
+            schedules and seeds.
+          </p>
+        </section>
+        <section>
+          <h2>what we don’t</h2>
+          <p>We never change your original playlists, never read your listening history, and never sell or share anything.</p>
+        </section>
+        <section>
+          <h2>leaving</h2>
+          <p>
+            “delete my data” in the app wipes it all. You can also revoke access in{" "}
+            <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noreferrer">
+              your Spotify account
+            </a>
+            . Shuffled copies stay in your library.
+          </p>
+        </section>
+        <p className="fine-sign">truffle · not affiliated with Spotify</p>
+      </footer>
+    </>
   );
 }
