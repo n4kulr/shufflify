@@ -9,7 +9,10 @@ A truly random, seeded shuffle for your Spotify playlists. It can reshuffle them
 - **Your original playlist is never changed.** Truffle only reads it and writes the shuffled order into a private
   copy named `🔀 <playlist name>` (with the original's cover, darkened, under a shuffle icon), which it creates the first time and reuses afterwards. Local files are skipped,
   because Spotify doesn't let apps add them to playlists.
-- **Daily:** turn on "Reshuffle every day" and a cron job gives the playlist a fresh random seed once a day.
+- **Auto reshuffle:** turn it on and pick how often (every hour up to every 60 days). Each run uses a fresh random seed.
+  A GitHub Action (`.github/workflows/cron.yml`) calls `/api/cron` hourly, because Vercel Hobby crons run only daily; Vercel's daily cron stays as a backup.
+  The repo secret `CRON_SECRET` must match the Vercel env var.
+- **Liked Songs** can be shuffled too, into a `🔀 Liked Songs` playlist (needs the `user-library-read` permission).
 
 Listen to the result with Spotify's own shuffle **off**.
 

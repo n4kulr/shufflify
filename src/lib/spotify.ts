@@ -11,7 +11,13 @@ export const SCOPES = [
   "playlist-modify-private",
   "playlist-modify-public",
   "ugc-image-upload", // the shuffled copy's cover
+  "user-library-read", // Liked Songs
 ];
+
+/** Liked Songs isn't a playlist in the API; Truffle treats it as one under this made-up id (real ids are 22 chars). */
+export const LIKED_ID = "likedsongs";
+export const LIKED_NAME = "Liked Songs";
+export const hasScope = (granted: string | null, scope: string) => (granted ?? "").split(" ").includes(scope);
 
 export class SpotifyError extends Error {
   constructor(
@@ -181,8 +187,17 @@ export interface PlaylistEntry {
   isLocal: boolean;
 }
 
-/** Every row of a playlist in its current order. */
+/** How many songs the user has liked. */
+export const likedTotal = async (token: string) => (await api<{ total: number }>(token, "GET", "/me/tracks?limit=1")).total;
+
+/** Every row of a playlist (or Liked Songs, newest first) in its current order. */
 export async function getPlaylistEntries(token: string, playlistId: string): Promise<PlaylistEntry[]> {
+  if (playlistId === LIKED_ID) {
+    // Saved tracks still use `track` (the Feb 2026 `item` rename only touched playlist rows).
+    type Liked = { track?: { uri?: string; is_local?: boolean } | null };
+    const rows = await paginate<Liked>(token, "/me/tracks?limit=50");
+    return rows.map((r) => ({ uri: r.track?.uri ?? null, isLocal: Boolean(r.track?.is_local) }));
+  }
   type Obj = { uri?: string; is_local?: boolean } | null;
   // Feb 2026: the row's object moved from `track` to `item` (`track` is deprecated and may be a boolean).
   // `item` is null for removed/unavailable content.
@@ -227,7 +242,8 @@ export async function getTrackCovers(token: string, playlistId: string, max = 8)
   type Img = { url: string; width?: number | null };
   type Obj = { album?: { images?: Img[] }; images?: Img[] } | null;
   type Row = { item?: Obj; track?: Obj | boolean };
-  const page = await api<{ items: Row[] }>(token, "GET", `/playlists/${playlistId}/items?limit=50&additional_types=track,episode`);
+  const path = playlistId === LIKED_ID ? "/me/tracks?limit=50" : `/playlists/${playlistId}/items?limit=50&additional_types=track,episode`;
+  const page = await api<{ items: Row[] }>(token, "GET", path);
   const urls = new Set<string>();
   for (const r of page.items ?? []) {
     const obj = r.item ?? (typeof r.track === "object" ? r.track : null);

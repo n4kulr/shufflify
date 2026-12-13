@@ -1,11 +1,13 @@
 import { ensureSchedule, getSchedule, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
-import { shuffledCover } from "./cover";
+import { LIKED_COVER, shuffledCover } from "./cover";
 import { shuffle } from "./shuffle";
 import {
   accessTokenFor,
   createPlaylist,
   getMyPlaylists,
   getPlaylistEntries,
+  LIKED_ID,
+  LIKED_NAME,
   QuotaExceeded,
   replacePlaylistItems,
   SpotifyError,
@@ -126,6 +128,7 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     const original = mine.find((p) => p.id !== picked.id && !isCopyName(p.name) && p.name === base);
     let cover: ShuffleResult["cover"] = "skipped";
     if (original) cover = await setCover(token, picked.id, original.images?.[0]?.url ?? null);
+    else if (base === LIKED_NAME) cover = await setCover(token, picked.id, LIKED_COVER);
     else console.info("cover skipped: no original named", JSON.stringify(base), "for copy", picked.id);
     return { trackCount: shuffled.length, skipped, targetPlaylistId: picked.id, seed: req.seed, cover };
   }
@@ -163,7 +166,8 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   if (targetId !== existing) await setTargetPlaylist(req.userId, src.playlistId, targetId);
 
   await replacePlaylistItems(token, targetId, shuffled);
-  const sourceImage = mine.find((p) => p.id === src.playlistId)?.images?.[0]?.url ?? null;
+  const sourceImage =
+    src.playlistId === LIKED_ID ? LIKED_COVER : (mine.find((p) => p.id === src.playlistId)?.images?.[0]?.url ?? null);
   const cover = req.trigger === "manual" || created ? await setCover(token, targetId, sourceImage) : "skipped";
   return { trackCount: shuffled.length, skipped, targetPlaylistId: targetId, seed: req.seed, cover };
 }
@@ -175,14 +179,14 @@ export async function runAndRecord(
   try {
     const result = await runShuffle(req);
     await logRun(req.userId, { ...base(req), track_count: result.trackCount, status: "ok" });
-    if (req.trigger === "daily") await markScheduleRun(req.userId, req.playlistId, todayUtc(), req.seed, "ok");
+    if (req.trigger === "daily") await markScheduleRun(req.userId, req.playlistId, Date.now(), req.seed, "ok");
     return { ok: true, result };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     // Quota errors aren't the playlist's fault: don't burn today's daily run or clutter history.
     if (e instanceof QuotaExceeded) return { ok: false, error, quota: true };
     await logRun(req.userId, { ...base(req), track_count: 0, status: `error: ${error}` }).catch(() => {});
-    if (req.trigger === "daily") await markScheduleRun(req.userId, req.playlistId, todayUtc(), req.seed, `error: ${error}`).catch(() => {});
+    if (req.trigger === "daily") await markScheduleRun(req.userId, req.playlistId, Date.now(), req.seed, `error: ${error}`).catch(() => {});
     return { ok: false, error };
   }
 }

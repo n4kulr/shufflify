@@ -130,13 +130,31 @@ describe("runAndRecord", () => {
     expect(sp.playlists[SRC]).toEqual(uris);
   });
 
+  it("a schedule repeats only after its interval has passed", async () => {
+    const now = Date.now();
+    const hoursAgo = (n: number) => now - n * 3600e3;
+    await db.upsertUser({ id: "iv", display_name: "iv", refresh_token_enc: encrypt("r"), access_token: "t", access_expires_at: Date.now() + 3600e3 });
+    await db.upsertSchedule("iv", "weeklyplaylist", "W", true, 3);
+    const mine = async () => (await db.dueSchedules(now, 100)).filter((s) => s.user_id === "iv");
+    expect(await mine()).toHaveLength(1); // never run: due now
+    await db.markScheduleRun("iv", "weeklyplaylist", hoursAgo(1), "s", "ok");
+    expect(await mine()).toHaveLength(0); // 1 hour into 3
+    await db.markScheduleRun("iv", "weeklyplaylist", hoursAgo(2.9), "s", "ok");
+    expect(await mine()).toHaveLength(1); // close enough: the hourly trigger can be a few minutes off
+    await db.markScheduleRun("iv", "weeklyplaylist", hoursAgo(3), "s", "ok");
+    expect(await mine()).toHaveLength(1);
+    await db.upsertSchedule("iv", "weeklyplaylist", "W", true); // toggling keeps the interval
+    expect((await db.getSchedule("iv", "weeklyplaylist"))?.interval_hours).toBe(3);
+    await db.upsertSchedule("iv", "weeklyplaylist", "W", false); // don't leave it due for the next test
+  });
+
   it("daily runs mark the schedule done for today", async () => {
     fakeSpotify();
     await db.upsertSchedule("u1", SRC, "Src", true);
-    expect(await db.dueSchedules(new Date().toISOString().slice(0, 10), 10)).toHaveLength(1);
+    expect(await db.dueSchedules(Date.now(), 10)).toHaveLength(1);
     const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "day1", trigger: "daily" });
     expect(r.ok).toBe(true);
-    expect(await db.dueSchedules(new Date().toISOString().slice(0, 10), 10)).toHaveLength(0);
+    expect(await db.dueSchedules(Date.now(), 10)).toHaveLength(0);
   });
 });
 

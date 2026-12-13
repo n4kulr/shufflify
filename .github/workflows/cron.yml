@@ -1,0 +1,15 @@
+# Vercel's Hobby plan only runs crons once a day, but auto reshuffles can repeat as often as hourly.
+# This pokes /api/cron at the top of every hour; the endpoint reshuffles whatever is due.
+# Needs the repo secret CRON_SECRET to match the Vercel env var of the same name.
+name: hourly reshuffle
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+jobs:
+  poke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          curl -fsS --max-time 320 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" https://truffle.me.uk/api/cron

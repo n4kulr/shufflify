@@ -12,12 +12,19 @@ interface PlaylistView {
   total: number;
   owner: string;
   readable: boolean;
+  /** Liked Songs: shuffled like a playlist, but has no cover or link of its own. */
+  liked?: boolean;
+  /** Logged in before Truffle asked for this permission (Liked Songs); one re-login fixes it. */
+  needsReconnect?: boolean;
   owned: boolean;
   /** Set when this is a shuffled copy ("🔀 <name>"): the name of the playlist it came from. */
   copyOf: string | null;
   schedule?: {
     enabled: boolean;
     copyId: string | null;
+    intervalHours: number;
+    /** When the next automatic reshuffle runs (ms), if enabled. */
+    nextRun: number | null;
     lastRunDate: string | null;
     lastSeed: string | null;
     lastStatus: string | null;
@@ -42,6 +49,34 @@ interface Data {
 }
 
 type View = "grid" | "list";
+
+/** Automatic reshuffle intervals, in hours. */
+const PRESETS = [1, 3, 6, 12, 24, 72, 168, 336, 720];
+const UNITS = [
+  ["hours", 1],
+  ["days", 24],
+  ["weeks", 168],
+] as const;
+/** 3 → "3 hours", 24 → "day", 336 → "2 weeks", 720 → "month". */
+function everyText(h: number) {
+  if (h === 720) return "month";
+  const [unit, n] = h % 168 === 0 ? ["week", h / 168] : h % 24 === 0 ? ["day", h / 24] : ["hour", h];
+  return n === 1 ? unit : `${n} ${unit}s`;
+}
+/** Short label for the card's corner badge. */
+function everyBadge(h: number) {
+  const named: Record<number, string> = { 1: "hourly", 24: "daily", 168: "weekly", 720: "monthly" };
+  if (named[h]) return named[h];
+  return h % 168 === 0 ? `every ${h / 168}w` : h % 24 === 0 ? `every ${h / 24}d` : `every ${h}h`;
+}
+function nextText(at: number) {
+  const mins = Math.round((at - Date.now()) / 60_000);
+  if (mins <= 1) return "any minute";
+  if (mins < 60) return `in ${mins} min`;
+  const time = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (mins < 18 * 60) return `at ${time}`;
+  return `${new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+}
 
 const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
 // NEXT_PUBLIC_COFFEE_URL can point a fork at its own page.
@@ -95,7 +130,7 @@ export default function Dashboard() {
     if (!data) return [];
     const q = query.trim().toLowerCase();
     return data.playlists
-      .filter((p) => showAll || p.readable)
+      .filter((p) => showAll || p.readable || p.needsReconnect)
       .filter((p) => !q || p.name.toLowerCase().includes(q))
       .sort((a, b) => Number(!!b.schedule?.enabled) - Number(!!a.schedule?.enabled));
   }, [data, query, showAll]);
@@ -145,7 +180,7 @@ export default function Dashboard() {
       {data?.user.missingScopes && (
         <p className="notice">
           <Sketch />
-          <span>Reconnect Spotify to get 🔀 covers.</span>
+          <span>Reconnect Spotify once to unlock Liked Songs and 🔀 covers.</span>
           <a className="btn" href="/api/auth/login">
             reconnect
           </a>
@@ -280,8 +315,12 @@ function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: Vi
                   {p.total} tracks{!p.owned && ` · ${p.owner}`}
                 </span>
               </span>
-              {p.schedule?.enabled && <span className="stamp-badge">daily</span>}
-              {!p.readable && <span className="stamp-badge red">locked</span>}
+              {p.schedule?.enabled && <span className="stamp-badge">{everyBadge(p.schedule.intervalHours)}</span>}
+              {p.needsReconnect ? (
+                <span className="stamp-badge">reconnect</span>
+              ) : (
+                !p.readable && <span className="stamp-badge red">locked</span>
+              )}
             </button>
           </li>
         );
@@ -315,6 +354,14 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
 }
 
 function Cover({ p }: { p: PlaylistView }) {
+  if (p.liked)
+    return (
+      <span className="cover liked">
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.4 3 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.6 0 5.7 3.9 4.2 7.2C19.5 16.4 12 21 12 21z" />
+        </svg>
+      </span>
+    );
   return p.image ? (
     <img src={p.image} alt="" className="cover" loading="lazy" />
   ) : (
@@ -332,6 +379,8 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   const [deck, setDeck] = useState<"run" | "done" | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const daily = !!p.schedule?.enabled;
+  const every = p.schedule?.intervalHours ?? 24;
+  const [picking, setPicking] = useState(false);
 
   // Usually already warm from pressing the card; otherwise this starts the fetch.
   useEffect(() => {
@@ -355,7 +404,8 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     sheetRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // Escape closes the interval picker first (it handles its own), then the panel.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".picker") && close();
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -393,12 +443,12 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     onChanged();
   }
 
-  async function setDaily(enabled: boolean) {
+  async function setDaily(enabled: boolean, intervalHours?: number) {
     setBusy("schedule");
     await fetch("/api/schedules", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, enabled }),
+      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, enabled, intervalHours }),
     });
     setBusy(null);
     onChanged();
@@ -421,7 +471,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
             <span className="tile-name">{p.name}</span>
             <span className="tile-meta">
               {p.total} tracks · {p.owned ? "yours" : `by ${p.owner}`}
-              {daily && " · daily"}
+              {daily && ` · ${everyBadge(every)}`}
             </span>
           </div>
           <Paperclip className="clip" />
@@ -430,7 +480,11 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
         <div className="controls-wrap">
           <div className="controls">
             <Sketch delay={0.2} />
-            {!p.readable ? (
+            {p.needsReconnect ? (
+              <p className="locked-note">
+                <b>One more permission.</b> Truffle needs to see your liked songs. <a href="/api/auth/login">Reconnect Spotify →</a>
+              </p>
+            ) : !p.readable ? (
               <p className="locked-note">
                 <b>Locked.</b> Spotify doesn’t let apps read this one.
               </p>
@@ -500,20 +554,37 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
 
                 <label className="row toggle">
                   <span className="row-text">
-                    daily reshuffle
+                    auto reshuffle
                     <small>
-                      fresh order every morning
+                      {daily && p.schedule?.nextRun ? `next one ${nextText(p.schedule.nextRun)}` : "a fresh order, on repeat"}
                       {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <span className="bad"> · last one failed</span>}
                     </small>
                   </span>
-                  <input type="checkbox" checked={daily} disabled={busy !== null} onChange={(e) => setDaily(e.target.checked)} />
+                  <input type="checkbox" checked={daily} disabled={busy !== null} onChange={(e) => setDaily(e.target.checked, every)} />
                   <span className="switch" aria-hidden />
                 </label>
+                {daily && (
+                  <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
+                    <Sketch />
+                    every <b>{everyText(every)}</b> <span aria-hidden>▾</span>
+                  </button>
+                )}
               </>
             )}
           </div>
         </div>
       </div>
+
+      {picking && (
+        <IntervalPicker
+          value={every}
+          onPick={(h) => {
+            setPicking(false);
+            if (h !== every) setDaily(true, h);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
 
       {deck && (
         <div className="deck-overlay" role="status" aria-live="polite">
@@ -521,6 +592,65 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
           <p>{deck === "done" ? "shuffled ✓" : "shuffling…"}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Pop-up for how often the auto reshuffle repeats: common picks, or any number of hours/days/weeks. */
+function IntervalPicker({ value, onPick, onClose }: { value: number; onPick: (hours: number) => void; onClose: () => void }) {
+  const start = [...UNITS].reverse().find(([, h]) => value % h === 0) ?? UNITS[0];
+  const [unit, setUnit] = useState<number>(start[1]);
+  const [n, setN] = useState(String(value / start[1]));
+  const hours = Math.round(Number(n) * unit);
+  const ok = Number.isInteger(Number(n)) && hours >= 1 && hours <= 1440;
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  return (
+    <div className="picker-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="picker" role="dialog" aria-modal="true" aria-label="Reshuffle every" tabIndex={-1} ref={ref}>
+        <Sketch />
+        <h2>reshuffle every…</h2>
+        <div className="picker-grid">
+          {PRESETS.map((h) => (
+            <button key={h} type="button" aria-pressed={h === value} onClick={() => onPick(h)}>
+              {everyText(h)}
+            </button>
+          ))}
+        </div>
+        <form
+          className="picker-custom"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ok) onPick(hours);
+          }}
+        >
+          <span>or every</span>
+          <input type="number" inputMode="numeric" min={1} value={n} onChange={(e) => setN(e.target.value)} aria-label="How many" />
+          <select value={unit} onChange={(e) => setUnit(Number(e.target.value))} aria-label="Unit">
+            {UNITS.map(([label, h]) => (
+              <option key={h} value={h}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button className="btn green" disabled={!ok}>
+            <Sketch />
+            set
+          </button>
+        </form>
+        <small className="picker-note">{ok ? `every ${everyText(hours)}` : "1 hour to 60 days"}</small>
+      </div>
     </div>
   );
 }
@@ -564,7 +694,7 @@ function History({ runs, playlists }: { runs: RunView[]; playlists: PlaylistView
                     <span className="stamp-issuer">truffle</span>
                     <span className="stamp-value">{r.seed}</span>
                   </span>
-                  <Postmark date={r.ran_at} label={ok ? (r.trigger === "daily" ? "daily" : "by hand") : "returned"} bad={!ok} />
+                  <Postmark date={r.ran_at} label={ok ? (r.trigger === "daily" ? "auto" : "by hand") : "returned"} bad={!ok} />
                   {copied === r.id && <span className="stamp-copied">copied</span>}
                 </button>
                 <span className="stamp-caption">

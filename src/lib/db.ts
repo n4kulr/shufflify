@@ -23,6 +23,10 @@ export interface Schedule {
   last_run_date: string | null;
   last_seed: string | null;
   last_status: string | null;
+  /** Reshuffle every this many hours (24 = daily). */
+  interval_hours: number;
+  /** When the last automatic run happened (ms). Older rows only have last_run_date. */
+  last_run_at: number | null;
 }
 
 export interface Run {
@@ -83,6 +87,8 @@ async function db(): Promise<Client> {
     // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so "duplicate column" is expected.
     .then(() => client!.execute("ALTER TABLE users ADD COLUMN scopes TEXT").catch(() => {}))
     .then(() => client!.execute("ALTER TABLE users ADD COLUMN client_id TEXT").catch(() => {}))
+    .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN interval_hours INTEGER NOT NULL DEFAULT 24").catch(() => {}))
+    .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN last_run_at INTEGER").catch(() => {}))
     .then(() => undefined);
   await ready;
   return client;
@@ -133,12 +139,14 @@ export const listSchedules = (userId: string) =>
 export const getSchedule = async (userId: string, playlistId: string) =>
   (await all<Schedule>(`SELECT * FROM schedules WHERE user_id = ? AND playlist_id = ?`, [userId, playlistId]))[0];
 
-export async function upsertSchedule(userId: string, playlistId: string, playlistName: string, enabled: boolean) {
+/** `intervalHours` left out keeps the schedule's current interval. */
+export async function upsertSchedule(userId: string, playlistId: string, playlistName: string, enabled: boolean, intervalHours?: number) {
+  const every = intervalHours ?? null;
   await run(
-    `INSERT INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, 'copy', ?)
+    `INSERT INTO schedules (user_id, playlist_id, playlist_name, mode, enabled, interval_hours) VALUES (?, ?, ?, 'copy', ?, COALESCE(?, 24))
      ON CONFLICT(user_id, playlist_id) DO UPDATE SET playlist_name = excluded.playlist_name,
-       mode = 'copy', enabled = excluded.enabled`,
-    [userId, playlistId, playlistName, enabled ? 1 : 0],
+       mode = 'copy', enabled = excluded.enabled, interval_hours = COALESCE(?, schedules.interval_hours)`,
+    [userId, playlistId, playlistName, enabled ? 1 : 0, every, every],
   );
 }
 
@@ -153,15 +161,36 @@ export const getScheduleByTarget = async (userId: string, targetId: string) =>
 export const setTargetPlaylist = (userId: string, playlistId: string, targetId: string) =>
   run(`UPDATE schedules SET target_playlist_id = ? WHERE user_id = ? AND playlist_id = ?`, [targetId, userId, playlistId]);
 
-export const markScheduleRun = (userId: string, playlistId: string, date: string, seed: string, status: string) =>
-  run(`UPDATE schedules SET last_run_date = ?, last_seed = ?, last_status = ? WHERE user_id = ? AND playlist_id = ?`, [date, seed, status, userId, playlistId]);
+export const markScheduleRun = (userId: string, playlistId: string, at: number, seed: string, status: string) =>
+  run(`UPDATE schedules SET last_run_date = ?, last_run_at = ?, last_seed = ?, last_status = ? WHERE user_id = ? AND playlist_id = ?`, [
+    new Date(at).toISOString().slice(0, 10),
+    at,
+    seed,
+    status,
+    userId,
+    playlistId,
+  ]);
 
-/** Enabled schedules that haven't run on `date` yet. */
-export const dueSchedules = (date: string, limit: number) =>
+/**
+ * When a schedule last ran, in ms. Rows from before last_run_at only know the day; the daily job ran at 06:00 UTC.
+ * SQL so dueSchedules can use it too.
+ */
+const LAST_RUN_SQL = `COALESCE(last_run_at, CAST(strftime('%s', last_run_date) AS INTEGER) * 1000 + 6 * 3600000)`;
+/** The hourly trigger can land a few minutes early or late; anything due within this counts as due now. */
+const SLACK_MS = 10 * 60_000;
+
+/** Enabled schedules due at `now` (ms): never run, or last run at least `interval_hours` ago. */
+export const dueSchedules = (now: number, limit: number) =>
   all<Schedule>(
-    `SELECT * FROM schedules WHERE enabled = 1 AND (last_run_date IS NULL OR last_run_date < ?) ORDER BY last_run_date LIMIT ?`,
-    [date, limit],
+    `SELECT * FROM schedules WHERE enabled = 1
+       AND (last_run_date IS NULL OR ${LAST_RUN_SQL} + MAX(interval_hours, 1) * 3600000 <= ?)
+     ORDER BY ${LAST_RUN_SQL} LIMIT ?`,
+    [now + SLACK_MS, limit],
   );
+
+/** When a schedule's last run happened (ms), or null if it never ran. */
+export const lastRunAt = (s: Schedule) =>
+  s.last_run_at ?? (s.last_run_date ? Date.parse(`${s.last_run_date}T06:00:00Z`) : null);
 
 // ── run history ──────────────────────────────────────────────────────────
 

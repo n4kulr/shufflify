@@ -3,13 +3,14 @@ import { safeEqual } from "@/lib/crypto";
 import { dueSchedules } from "@/lib/db";
 import { env } from "@/lib/env";
 import { newSeed } from "@/lib/shuffle";
-import { runAndRecord, todayUtc } from "@/lib/shuffler";
+import { runAndRecord } from "@/lib/shuffler";
 
 export const maxDuration = 300;
 
 /**
- * Daily job (vercel.json). Each due playlist gets a fresh random seed, which is
- * stored in its history so any day's order can be replayed from the dashboard.
+ * Reshuffles every playlist that's due. Triggered hourly by GitHub Actions (.github/workflows/cron.yml)
+ * and daily by Vercel Cron as a backup (vercel.json; Hobby only allows daily). Each run gets a fresh
+ * random seed, stored in history so any order can be replayed.
  */
 export async function GET(req: NextRequest) {
   const secret = env().CRON_SECRET;
@@ -18,14 +19,14 @@ export async function GET(req: NextRequest) {
 
   const started = Date.now();
   const budgetMs = (maxDuration - 30) * 1000;
-  const date = todayUtc();
+  const now = Date.now();
   let ok = 0;
   let failed = 0;
   let quotaHit = false;
 
   // Sequential on purpose: Spotify asks scheduled jobs not to burst every user at once.
   while (!quotaHit && Date.now() - started < budgetMs) {
-    const batch = await dueSchedules(date, 10);
+    const batch = await dueSchedules(now, 10);
     if (batch.length === 0) break;
     for (const s of batch) {
       if (quotaHit || Date.now() - started >= budgetMs) break;
@@ -37,11 +38,11 @@ export async function GET(req: NextRequest) {
         trigger: "daily",
       });
       if (r.ok) ok++;
-      else if (r.quota) quotaHit = true; // left unmarked, so tomorrow's run picks it up
+      else if (r.quota) quotaHit = true; // left unmarked, so the next run picks it up
       else failed++;
     }
   }
 
-  const remaining = (await dueSchedules(date, 1)).length > 0;
-  return NextResponse.json({ date, ok, failed, quotaHit, remaining });
+  const remaining = (await dueSchedules(now, 1)).length > 0;
+  return NextResponse.json({ at: new Date(now).toISOString(), ok, failed, quotaHit, remaining });
 }
