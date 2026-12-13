@@ -377,7 +377,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
         </button>
 
         <div className="pin">
-          <div className={`polaroid big${busy === "shuffle" ? " riffling" : ""}`}>
+          <div className="polaroid big">
             <Sketch delay={0.1} />
             <Cover p={p} />
             <span className="tile-name">{p.name}</span>

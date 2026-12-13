@@ -303,8 +303,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .polaroid .tile-name { font-size: 28px; white-space: normal; overflow-wrap: anywhere; }
 .polaroid .tile-meta { font-size: 14px; }
 .pin .clip { position: absolute; z-index: 6; top: -18px; right: 34px; rotate: 8deg; }
-.polaroid.riffling .cover { animation: riffle 0.5s steps(3) infinite; }
-@keyframes riffle { 0% { transform: translateX(-6px) rotate(-2deg); } 50% { transform: translateX(6px) rotate(2deg); } 100% { transform: none; } }
 
 /* a ruled notebook page, glued onto a torn sheet of kraft paper peeking out behind it */
 .controls-wrap { position: relative; animation: paste 0.5s var(--pop) 0.08s both; }
