@@ -280,7 +280,6 @@ function Cover({ p }: { p: PlaylistView }) {
 function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void; onChanged: () => void }) {
   const [busy, setBusy] = useState<"shuffle" | "schedule" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string; note?: string } | null>(null);
-  const [stamped, setStamped] = useState(0);
   const [closing, setClosing] = useState(false);
   const [covers, setCovers] = useState<string[]>([]);
   const [deck, setDeck] = useState<"run" | "done" | null>(null);
@@ -347,7 +346,6 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     setDeck(null);
     setBusy(null);
     if (!res?.ok) return setMsg({ ok: false, text: json.error ?? "Shuffle failed." });
-    setStamped((n) => n + 1);
     setMsg({
       ok: true,
       text: `${json.trackCount} tracks${json.skipped ? ` · ${json.skipped} unavailable skipped` : ""}`,
@@ -387,11 +385,6 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
               {p.total} tracks · {p.owned ? "yours" : `by ${p.owner}`}
               {daily && " · daily"}
             </span>
-            {stamped > 0 && (
-              <span className="stamp" key={stamped}>
-                shuffled ✓
-              </span>
-            )}
           </div>
           <Paperclip className="clip" />
         </div>

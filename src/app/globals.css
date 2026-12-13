@@ -102,13 +102,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
   font: 700 10px/1.3 var(--mono); text-transform: lowercase; letter-spacing: 0.04em;
 }
 .stamp-badge.red { background: var(--red); color: #fff; }
-.stamp {
-  position: absolute; z-index: 5; top: 38%; left: 50%; translate: -50% -50%;
-  font: 800 26px/1 var(--display); text-transform: uppercase; color: var(--green-2);
-  border: 4px double var(--green-2); border-radius: 8px; padding: 8px 14px; background: rgba(255, 255, 255, 0.9);
-  filter: url(#crayon);
-  animation: stamp 0.35s var(--pop) both; pointer-events: none; white-space: nowrap;
-}
 @keyframes stamp { from { transform: scale(1.8); opacity: 0; } }
 
 /* ── wordmark ───────────────────────────────────── */
@@ -328,7 +321,8 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 }
 /* after a shuffle: the result and the coffee ask, side by side as two soft pills */
 .after { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; animation: paste 0.3s var(--pop) both; }
-.status { margin: 0; padding: 7px 12px; border-radius: 999px; font: 700 13px/1.2 var(--mono); }
+.status { margin: 0; padding: 7px 12px; border-radius: 999px; font: 700 13px/1.2 var(--mono); text-align: center; }
+.after > .status, .after > .coffee-btn { flex: 1 1 0; white-space: nowrap; }
 .status.good { background: rgba(31, 163, 80, 0.13); }
 .status.bad { background: rgba(255, 77, 61, 0.13); }
 .after-note { flex-basis: 100%; text-align: center; font: 500 13px var(--hand); color: var(--ink); }
@@ -470,7 +464,6 @@ footer .spacer { flex: 1; }
   .polaroid .tile-name { font-size: 20px; align-self: end; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .polaroid .tile-meta { font-size: 12px; align-self: start; }
   .pin .clip { right: 18px; top: -16px; height: 46px; }
-  .polaroid .stamp { top: 50%; left: 54px; font-size: 12px; padding: 4px 7px; border-width: 3px; }
   .controls { gap: 16px; padding: 22px 16px 18px 28px; }
   .controls-wrap::before { inset: 8px -4px -8px 4px; }
 
