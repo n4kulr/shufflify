@@ -595,7 +595,11 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                       {text}
                       <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
                         <Sketch />
-                        every <b>{everyText(every)}</b> <span aria-hidden>▾</span>
+                        <span className="every-pre">every</span>
+                        {everyText(every)}
+                        <svg viewBox="0 0 12 12" className="every-caret" aria-hidden>
+                          <path d="M2.5 4.5 6 8l3.5-3.5" />
+                        </svg>
                       </button>
                     </div>
                   ) : (
@@ -700,7 +704,7 @@ function IntervalPicker({
             set
           </button>
         </form>
-        <small className="picker-note">{ok ? `every ${everyText(hours)}` : "1 hour to 60 days"}</small>
+        {!ok && <small className="picker-note">pick 1 hour to 60 days</small>}
         <button type="button" className="link danger picker-off" onClick={onOff}>
           turn auto reshuffle off
         </button>

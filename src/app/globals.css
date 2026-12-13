@@ -538,12 +538,15 @@ footer .spacer { flex: 1; }
 .cover.liked { display: grid; place-items: center; background: linear-gradient(135deg, var(--green-2), #7cf0a6); }
 .cover.liked svg { width: 42%; height: 42%; fill: #fff; stroke: var(--ink); stroke-width: 1.2; }
 /* how often the auto reshuffle repeats: one button that opens a picker */
+/* One type style throughout (no mixed fonts fighting over the baseline), centred on one line. */
 .every-btn {
-  position: relative; display: flex; flex: none; width: fit-content; align-items: center; gap: 6px; padding: 7px 14px;
-  border: 0; border-radius: 12px; background: #f1ede2; cursor: pointer; font: 500 14px var(--font-sans), sans-serif;
+  position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 38px; padding: 0 12px 0 14px;
+  border: 0; border-radius: 12px; background: #f1ede2; cursor: pointer; color: var(--ink);
+  font: 800 15px/1 var(--display); white-space: nowrap;
   clip-path: var(--edge, none); transition: transform 0.18s var(--pop);
 }
-.every-btn b { font: 800 15px var(--display); }
+.every-pre { font-weight: 700; color: var(--muted); }
+.every-caret { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-left: 1px; }
 @media (hover: hover) { .every-btn:hover:not(:disabled) { transform: translateY(-2px); } }
 .every-btn:disabled { cursor: progress; }
 .picker-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(18, 18, 18, 0.45); animation: appear 0.15s ease; }
