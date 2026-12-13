@@ -53,12 +53,6 @@ const DECK_FILL = ["#ff6fb5", "#f4e842", "#c9a7ff", "#4d8bff", "#1ed760"];
 /** Long enough to feel the shuffle happen, even when Spotify answers instantly. */
 const MIN_SHUFFLE_MS = 1900;
 
-const WORDS = ["midnight", "neon", "mixtape", "cosmic", "sunset", "glitter", "static", "bubblegum", "vinyl", "dreamy", "chaos", "lucky"];
-function rollSeed() {
-  const r = crypto.getRandomValues(new Uint32Array(2));
-  return `${WORDS[r[0] % WORDS.length]}-${r[1] % 100}`;
-}
-
 export default function Dashboard() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -215,7 +209,7 @@ export default function Dashboard() {
         </button>
         <span className="spacer" />
         <span>
-          made with &lt;3 by <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">nakul</a> · not affiliated with Spotify
+          not affiliated with Spotify · made with &lt;3 by <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">nakul</a>
         </span>
       </footer>
 
@@ -284,11 +278,9 @@ function Cover({ p }: { p: PlaylistView }) {
 }
 
 function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void; onChanged: () => void }) {
-  const [seed, setSeed] = useState("");
   const [busy, setBusy] = useState<"shuffle" | "schedule" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string; note?: string } | null>(null);
   const [stamped, setStamped] = useState(0);
-  const [rolls, setRolls] = useState(0);
   const [closing, setClosing] = useState(false);
   const [covers, setCovers] = useState<string[]>([]);
   const [deck, setDeck] = useState<"run" | "done" | null>(null);
@@ -343,7 +335,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
       fetch("/api/shuffle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playlistId: p.id, playlistName: p.name, seed }),
+        body: JSON.stringify({ playlistId: p.id, playlistName: p.name }),
       }).catch(() => null),
       sleep(MIN_SHUFFLE_MS),
     ]);
@@ -358,7 +350,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     setStamped((n) => n + 1);
     setMsg({
       ok: true,
-      text: `${json.trackCount} tracks · seed ${json.seed}${json.skipped ? ` · ${json.skipped} unavailable skipped` : ""}`,
+      text: `${json.trackCount} tracks${json.skipped ? ` · ${json.skipped} unavailable skipped` : ""}`,
       link: openUrl(json.targetPlaylistId),
       note: json.cover === "noscope" ? "noscope" : undefined,
     });
@@ -437,34 +429,6 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                     </span>
                   </div>
                 )}
-
-                <div className="field">
-                  <label htmlFor="seed" className="field-label">
-                    seed
-                  </label>
-                  <span className="seed-box">
-                    <input
-                      id="seed"
-                      placeholder="random"
-                      value={seed}
-                      maxLength={64}
-                      autoComplete="off"
-                      onChange={(e) => setSeed(e.target.value)}
-                    />
-                    <button
-                      className={`dice r${rolls % 2}`}
-                      title="Roll a seed"
-                      aria-label="Roll a random seed"
-                      onClick={() => {
-                        setRolls((n) => n + 1);
-                        setSeed(rollSeed());
-                      }}
-                    >
-                      <Sketch delay={0.5} />
-                      <Die />
-                    </button>
-                  </span>
-                </div>
 
                 <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
                   <Sketch delay={0.35} />
