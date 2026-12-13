@@ -11,10 +11,10 @@ const OVERLAY = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${SI
   <g transform="translate(${(SIZE - 32 * SCALE) / 2} ${(SIZE - 32 * SCALE) / 2}) scale(${SCALE})" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${GLYPH}</g>
 </svg>`);
 
-/** Pass as the image to get Liked Songs' cover (Spotify gives no image for it): a pink card with a heart. */
+/** Pass as the image to get Liked Songs' cover (Spotify gives no image for it): a green card with a heart. */
 export const LIKED_COVER = "liked";
 const HEART = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}">
-  <rect width="${SIZE}" height="${SIZE}" fill="#ff6fb5"/>
+  <rect width="${SIZE}" height="${SIZE}" fill="#1db954"/>
   <path transform="translate(120 140) scale(16.7)" fill="#fff" d="M12 21s-7.5-4.6-9.6-9.3C.9 8.4 3 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.6 0 5.7 3.9 4.2 7.2C19.5 16.4 12 21 12 21z"/>
 </svg>`);
 

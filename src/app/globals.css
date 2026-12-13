@@ -224,6 +224,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .page-head h1 { color: var(--on-mat); margin: 0; font: 800 clamp(30px, 5vw, 40px)/1 var(--display); letter-spacing: -0.03em; }
 /* loading: blank cards in the real layout, breathing gently */
 .skeleton { margin-top: 26px; pointer-events: none; }
+.shelf .skeleton { margin-top: 0; }
 .skeleton .tile { animation: breathe 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms); }
 .skeleton .cover { background: #e6e2d8; }
 .skeleton .bone { display: block; height: 12px; width: 75%; margin: 4px 0; border-radius: 4px; background: #e6e2d8; }
@@ -533,12 +534,12 @@ footer .spacer { flex: 1; }
 .pip p b { color: var(--ink); }
 .pip .copy-label { display: none; }
 
-/* Liked Songs: no cover from Spotify, so a pink card with a heart */
-.cover.liked { display: grid; place-items: center; background: linear-gradient(135deg, #ff6fb5, #ff9fcf); }
+/* Liked Songs: no cover from Spotify, so a green card with a heart */
+.cover.liked { display: grid; place-items: center; background: linear-gradient(135deg, var(--green-2), #7cf0a6); }
 .cover.liked svg { width: 42%; height: 42%; fill: #fff; stroke: var(--ink); stroke-width: 1.2; }
 /* how often the auto reshuffle repeats: one button that opens a picker */
 .every-btn {
-  position: relative; display: flex; width: fit-content; align-items: center; gap: 6px; margin-top: 10px; padding: 7px 14px;
+  position: relative; display: flex; flex: none; width: fit-content; align-items: center; gap: 6px; padding: 7px 14px;
   border: 0; border-radius: 12px; background: #f1ede2; cursor: pointer; font: 500 14px var(--font-sans), sans-serif;
   clip-path: var(--edge, none); transition: transform 0.18s var(--pop);
 }
@@ -567,3 +568,4 @@ footer .spacer { flex: 1; }
 .picker-custom select { flex: 1; }
 .picker-custom .btn { padding: 8px 16px; font-size: 15px; }
 .picker-note { display: block; margin-top: 10px; font: 400 12px var(--mono); color: var(--muted); }
+.picker-off { display: block; margin: 14px auto 0; font-size: 14px; }

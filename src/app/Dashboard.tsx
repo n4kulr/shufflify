@@ -75,13 +75,17 @@ function nextText(at: number) {
   if (mins < 60) return `in ${mins} min`;
   const time = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   if (mins < 18 * 60) return `at ${time}`;
-  return `${new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+  // Short enough to sit beside the interval button: "Fri 12:30 AM" this week, "Dec 28" beyond.
+  if (mins < 6 * 24 * 60) return `${new Date(at).toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 const openUrl = (id: string) => `https://open.spotify.com/playlist/${id}`;
 // NEXT_PUBLIC_COFFEE_URL can point a fork at its own page.
 const COFFEE_URL = process.env.NEXT_PUBLIC_COFFEE_URL || "https://buymeacoffee.com/n4kulr";
 const VIEW_KEY = "shufflify:view";
+/** How many "shuffled already" cards the last load had, so the loading skeleton has the same shelves. */
+const SHELF_KEY = "truffle:shuffled-count";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DECK_FILL = ["#ff6fb5", "#f4e842", "#c9a7ff", "#4d8bff", "#1ed760"];
@@ -125,6 +129,19 @@ export default function Dashboard() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const [lastShelf, setLastShelf] = useState(0);
+  useEffect(() => {
+    try {
+      setLastShelf(Number(localStorage.getItem(SHELF_KEY)) || 0);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!data) return;
+    try {
+      localStorage.setItem(SHELF_KEY, String(data.playlists.filter((p) => p.copyOf).length));
+    } catch {}
+  }, [data]);
 
   const visible = useMemo(() => {
     if (!data) return [];
@@ -197,7 +214,7 @@ export default function Dashboard() {
         </p>
       )}
 
-      {!data && !error && <Placeholders view={view} />}
+      {!data && !error && <Placeholders view={view} shuffled={lastShelf} />}
 
       {data && (
         <>
@@ -248,12 +265,15 @@ export default function Dashboard() {
   );
 }
 
-/** Placeholder cards in the shape of the real ones while the library loads. */
-function Placeholders({ view }: { view: View }) {
-  return (
-    <ul className={`playlists ${view} skeleton`} aria-label="Loading playlists" aria-busy="true">
-      {Array.from({ length: view === "grid" ? 8 : 6 }, (_, i) => (
-        <li key={i} style={{ "--i": i } as CSSProperties}>
+/**
+ * Placeholder cards in the shape of the real ones while the library loads. If the last visit had a
+ * "shuffled already" shelf, the skeleton has it too, so nothing jumps when the real cards arrive.
+ */
+function Placeholders({ view, shuffled }: { view: View; shuffled: number }) {
+  const cards = (n: number, from = 0) => (
+    <ul className={`playlists ${view} skeleton`} aria-hidden>
+      {Array.from({ length: n }, (_, i) => (
+        <li key={i} style={{ "--i": from + i } as CSSProperties}>
           <span className="tile">
             <span className="cover" />
             <span className="tile-text">
@@ -264,6 +284,23 @@ function Placeholders({ view }: { view: View }) {
         </li>
       ))}
     </ul>
+  );
+  const rest = view === "grid" ? 8 : 6;
+  if (shuffled <= 0) return <div aria-busy="true" aria-label="Loading playlists">{cards(rest)}</div>;
+  const n = Math.min(shuffled, 8);
+  return (
+    <div aria-busy="true" aria-label="Loading playlists">
+      <section className="shelf">
+        <h2>
+          <span className="check">✓</span> shuffled already
+        </h2>
+        {cards(n)}
+      </section>
+      <section className="shelf">
+        <h2>originals</h2>
+        {cards(rest, n)}
+      </section>
+    </div>
   );
 }
 
@@ -552,23 +589,33 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
 
                 <hr className="perf" />
 
-                <label className="row toggle">
-                  <span className="row-text">
-                    auto reshuffle
-                    <small>
-                      {daily && p.schedule?.nextRun ? `next one ${nextText(p.schedule.nextRun)}` : "a fresh order, on repeat"}
-                      {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <span className="bad"> · last one failed</span>}
-                    </small>
-                  </span>
-                  <input type="checkbox" checked={daily} disabled={busy !== null} onChange={(e) => setDaily(e.target.checked, every)} />
-                  <span className="switch" aria-hidden />
-                </label>
-                {daily && (
-                  <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
-                    <Sketch />
-                    every <b>{everyText(every)}</b> <span aria-hidden>▾</span>
-                  </button>
-                )}
+                {(() => {
+                  const text = (
+                    <span className="row-text">
+                      auto reshuffle
+                      <small>
+                        {daily && p.schedule?.nextRun ? `next one ${nextText(p.schedule.nextRun)}` : "a fresh order, on repeat"}
+                        {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <span className="bad"> · last one failed</span>}
+                      </small>
+                    </span>
+                  );
+                  // Off: a switch. On: the switch's spot becomes "every 6 hours ▾"; turning off happens in its pop-up.
+                  return daily ? (
+                    <div className="row">
+                      {text}
+                      <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
+                        <Sketch />
+                        every <b>{everyText(every)}</b> <span aria-hidden>▾</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="row toggle">
+                      {text}
+                      <input type="checkbox" checked={false} disabled={busy !== null} onChange={() => setDaily(true, every)} />
+                      <span className="switch" aria-hidden />
+                    </label>
+                  );
+                })()}
               </>
             )}
           </div>
@@ -581,6 +628,10 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
           onPick={(h) => {
             setPicking(false);
             if (h !== every) setDaily(true, h);
+          }}
+          onOff={() => {
+            setPicking(false);
+            setDaily(false);
           }}
           onClose={() => setPicking(false)}
         />
@@ -597,7 +648,17 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
 }
 
 /** Pop-up for how often the auto reshuffle repeats: common picks, or any number of hours/days/weeks. */
-function IntervalPicker({ value, onPick, onClose }: { value: number; onPick: (hours: number) => void; onClose: () => void }) {
+function IntervalPicker({
+  value,
+  onPick,
+  onOff,
+  onClose,
+}: {
+  value: number;
+  onPick: (hours: number) => void;
+  onOff: () => void;
+  onClose: () => void;
+}) {
   const start = [...UNITS].reverse().find(([, h]) => value % h === 0) ?? UNITS[0];
   const [unit, setUnit] = useState<number>(start[1]);
   const [n, setN] = useState(String(value / start[1]));
@@ -650,6 +711,9 @@ function IntervalPicker({ value, onPick, onClose }: { value: number; onPick: (ho
           </button>
         </form>
         <small className="picker-note">{ok ? `every ${everyText(hours)}` : "1 hour to 60 days"}</small>
+        <button type="button" className="link danger picker-off" onClick={onOff}>
+          turn auto reshuffle off
+        </button>
       </div>
     </div>
   );
