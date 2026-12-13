@@ -134,13 +134,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 @media (hover: hover) { .wordmark:hover .ff { transform: scaleY(-1); } }
 .wordmark.lg .ff path { stroke-dasharray: 70; animation: draw-ff 0.7s ease-out both; }
 @keyframes draw-ff { from { stroke-dashoffset: 70; } }
-.wordmark.tagged > span { position: relative; }
-.wordmark .under {
-  position: absolute; top: 100%; margin-top: 0.06em; font: 500 max(19px, 0.19em)/1 var(--hand);
-  letter-spacing: 0; color: var(--on-mat); opacity: 0.85;
-}
-.wordmark .under.left { right: 0.04em; }
-.wordmark .under.right { left: 0.02em; }
 
 /* ── buttons ────────────────────────────────────── */
 .btn {
@@ -165,16 +158,18 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 /* ── landing ────────────────────────────────────── */
 .landing { min-height: 100svh; max-width: 1060px; margin: 0 auto; padding: 48px 20px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; }
-.hero { position: relative; display: flex; flex-direction: column; align-items: center; padding-bottom: max(24px, 0.26em); font-size: clamp(64px, 14vw, 132px); }
+.hero { position: relative; display: flex; flex-direction: column; align-items: center; font-size: clamp(64px, 14vw, 132px); }
+.hero-tag { align-self: flex-end; margin: -0.04em 0.02em 0 0; font: 500 13px/1 var(--hand); letter-spacing: 0.02em; color: var(--on-mat); opacity: 0.6; }
 /* die-cut stickers stuck right onto the letters: cream edge, slapped on once, then still */
 .hero .sticker {
   position: absolute; overflow: visible;
   filter: drop-shadow(2px 0 0 var(--paper)) drop-shadow(-2px 0 0 var(--paper)) drop-shadow(0 2px 0 var(--paper)) drop-shadow(0 -2px 0 var(--paper));
   animation: stick 0.4s var(--pop) backwards;
 }
-.hero .s1 { width: max(34px, 0.32em); height: max(34px, 0.32em); top: 0.1em; right: -0.15em; rotate: 14deg; z-index: 2; animation-delay: 0.75s; }
-.hero .s2 { width: max(28px, 0.26em); height: max(28px, 0.26em); top: -0.1em; right: 0.07em; rotate: -12deg; z-index: 1; animation-delay: 0.9s; }
-.hero .s3 { width: max(22px, 0.2em); height: max(22px, 0.2em); top: 0.12em; left: -0.08em; rotate: -8deg; z-index: 1; animation-delay: 1.05s; }
+/* beside the word, never on it */
+.hero .s1 { width: max(24px, 0.24em); height: max(24px, 0.24em); top: 0.02em; right: -0.32em; rotate: 14deg; animation-delay: 0.75s; }
+.hero .s2 { width: max(20px, 0.2em); height: max(20px, 0.2em); top: -0.2em; right: -0.12em; rotate: -12deg; animation-delay: 0.9s; }
+.hero .s3 { width: max(16px, 0.16em); height: max(16px, 0.16em); bottom: 0.1em; left: -0.28em; rotate: -8deg; animation-delay: 1.05s; }
 @keyframes stick { from { opacity: 0; transform: scale(1.6) rotate(-20deg); } }
 .landing { position: relative; }
 .landing-ring { right: 6%; top: 8%; rotate: 30deg; opacity: 0.8; }
