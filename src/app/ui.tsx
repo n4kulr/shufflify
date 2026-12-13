@@ -55,7 +55,8 @@ export function Die({ className = "" }: { className?: string }) {
 }
 
 /** Lowercase "truffle" (true shuffle) where the "ff" is a green shuffle-arrows sticker. */
-export function Wordmark({ size = "sm" }: { size?: "sm" | "lg" }) {
+/** "tru⤨le". `tag` puts one word under "tru" and one under "le", flanking the arrows. */
+export function Wordmark({ size = "sm", tag }: { size?: "sm" | "lg"; tag?: [string, string] }) {
   const arrows = (
     <>
       <path d="M5 9h5c11 0 14 22 25 22h4" />
@@ -65,13 +66,19 @@ export function Wordmark({ size = "sm" }: { size?: "sm" | "lg" }) {
     </>
   );
   return (
-    <span className={`wordmark ${size}`} role="img" aria-label="truffle">
-      <span aria-hidden>tru</span>
+    <span className={`wordmark ${size}${tag ? " tagged" : ""}`} role="img" aria-label={tag ? `truffle, ${tag.join(" ")}` : "truffle"}>
+      <span aria-hidden>
+        tru
+        {tag && <span className="under left">{tag[0]}</span>}
+      </span>
       <svg className="ff" viewBox="0 0 50 40" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <g stroke="var(--ink)" strokeWidth="11">{arrows}</g>
         <g stroke="var(--green)" strokeWidth="6">{arrows}</g>
       </svg>
-      <span aria-hidden>le</span>
+      <span aria-hidden>
+        le
+        {tag && <span className="under right">{tag[1]}</span>}
+      </span>
     </span>
   );
 }

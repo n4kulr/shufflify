@@ -134,6 +134,13 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 @media (hover: hover) { .wordmark:hover .ff { transform: scaleY(-1); } }
 .wordmark.lg .ff path { stroke-dasharray: 70; animation: draw-ff 0.7s ease-out both; }
 @keyframes draw-ff { from { stroke-dashoffset: 70; } }
+.wordmark.tagged > span { position: relative; }
+.wordmark .under {
+  position: absolute; top: 100%; margin-top: 0.06em; font: 500 max(19px, 0.19em)/1 var(--hand);
+  letter-spacing: 0; color: var(--on-mat); opacity: 0.85;
+}
+.wordmark .under.left { right: 0.04em; }
+.wordmark .under.right { left: 0.02em; }
 
 /* ── buttons ────────────────────────────────────── */
 .btn {
@@ -158,12 +165,17 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 /* ── landing ────────────────────────────────────── */
 .landing { min-height: 100svh; max-width: 1060px; margin: 0 auto; padding: 48px 20px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; }
-.hero { position: relative; display: flex; flex-direction: column; align-items: center; }
-.hero-tag { margin-top: 2px; align-self: flex-end; font: 500 20px var(--hand); color: var(--on-mat); opacity: 0.85; }
-.hero .doodle { position: absolute; }
-.hero .d1 { width: 40px; height: 40px; top: -6px; right: -36px; animation: wobble 3s ease-in-out infinite; }
-.hero .d2 { width: 38px; height: 38px; top: 34px; right: -78px; animation: bob 3.4s ease-in-out infinite; }
-.hero .d3 { width: 26px; height: 26px; bottom: 8px; left: -40px; animation: wobble 2.6s ease-in-out 0.6s infinite; }
+.hero { position: relative; display: flex; flex-direction: column; align-items: center; padding-bottom: max(24px, 0.26em); font-size: clamp(64px, 14vw, 132px); }
+/* die-cut stickers stuck right onto the letters: cream edge, slapped on once, then still */
+.hero .sticker {
+  position: absolute; overflow: visible;
+  filter: drop-shadow(2px 0 0 var(--paper)) drop-shadow(-2px 0 0 var(--paper)) drop-shadow(0 2px 0 var(--paper)) drop-shadow(0 -2px 0 var(--paper));
+  animation: stick 0.4s var(--pop) backwards;
+}
+.hero .s1 { width: max(34px, 0.32em); height: max(34px, 0.32em); top: 0.1em; right: -0.15em; rotate: 14deg; z-index: 2; animation-delay: 0.75s; }
+.hero .s2 { width: max(28px, 0.26em); height: max(28px, 0.26em); top: -0.1em; right: 0.07em; rotate: -12deg; z-index: 1; animation-delay: 0.9s; }
+.hero .s3 { width: max(22px, 0.2em); height: max(22px, 0.2em); top: 0.12em; left: -0.08em; rotate: -8deg; z-index: 1; animation-delay: 1.05s; }
+@keyframes stick { from { opacity: 0; transform: scale(1.6) rotate(-20deg); } }
 .landing { position: relative; }
 .landing-ring { right: 6%; top: 8%; rotate: 30deg; opacity: 0.8; }
 .landing-star { width: 46px; height: 46px; left: 9%; bottom: 14%; rotate: -12deg; color: var(--pink); }
@@ -482,7 +494,6 @@ footer .spacer { flex: 1; }
   .search { order: 3; width: 100%; }
   .playlists.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
   .tile-name { font-size: 15px; }
-  .hero .d2 { right: -40px; top: -30px; }
   .cta-arrow, .landing-ring, .landing-star { display: none; }
 
   /* the playlist sheet: one screen on a phone, nothing hanging off the sides */
