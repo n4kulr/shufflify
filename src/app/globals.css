@@ -220,10 +220,13 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 .page-head { position: relative; display: flex; align-items: center; gap: 16px; margin: 30px 0 34px; }
 .page-head h1 { color: var(--on-mat); margin: 0; font: 800 clamp(30px, 5vw, 40px)/1 var(--display); letter-spacing: -0.03em; }
-.loading { color: var(--on-mat); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 70px 0; font: 500 15px var(--hand); }
-.loading svg { width: 54px; height: 54px; }
-.rolling { animation: roll 0.9s steps(4) infinite; }
-@keyframes roll { to { transform: rotate(360deg); } }
+/* loading: blank cards in the real layout, breathing gently */
+.skeleton { margin-top: 26px; pointer-events: none; }
+.skeleton .tile { animation: breathe 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms); }
+.skeleton .cover { background: #e6e2d8; }
+.skeleton .bone { display: block; height: 12px; width: 75%; margin: 4px 0; border-radius: 4px; background: #e6e2d8; }
+.skeleton .bone.short { width: 40%; height: 9px; }
+@keyframes breathe { 50% { opacity: 0.55; } }
 .empty { color: var(--on-mat); text-align: center; padding: 40px 0; font: 500 16px var(--hand); }
 
 /* ── playlists ──────────────────────────────────── */

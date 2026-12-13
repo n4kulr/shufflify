@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import ShuffleDeck from "./ShuffleDeck";
 import Sketch from "./Sketch";
-import { Die, Note, Paperclip, ShuffleArrows, Wordmark } from "./ui";
+import { Note, Paperclip, ShuffleArrows, Wordmark } from "./ui";
 
 interface PlaylistView {
   id: string;
@@ -162,12 +162,7 @@ export default function Dashboard() {
         </p>
       )}
 
-      {!data && !error && (
-        <div className="loading">
-          <Die className="rolling" />
-          <span>digging through your crates…</span>
-        </div>
-      )}
+      {!data && !error && <Placeholders view={view} />}
 
       {data && (
         <>
@@ -218,13 +213,65 @@ export default function Dashboard() {
   );
 }
 
+/** Placeholder cards in the shape of the real ones while the library loads. */
+function Placeholders({ view }: { view: View }) {
+  return (
+    <ul className={`playlists ${view} skeleton`} aria-label="Loading playlists" aria-busy="true">
+      {Array.from({ length: view === "grid" ? 8 : 6 }, (_, i) => (
+        <li key={i} style={{ "--i": i } as CSSProperties}>
+          <span className="tile">
+            <span className="cover" />
+            <span className="tile-text">
+              <span className="bone" />
+              <span className="bone short" />
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Song covers for the shuffle animation, fetched once per playlist and kept for the session.
+// Warmed when a card is pressed or hovered, so they're decoded before the panel even opens.
+const coverCache = new Map<string, Promise<string[]>>();
+function warmCovers(p: PlaylistView): Promise<string[]> {
+  if (!p.readable) return Promise.resolve([]);
+  let hit = coverCache.get(p.id);
+  if (!hit) {
+    hit = fetch(`/api/playlists/${p.id}/covers`)
+      .then((r) => (r.ok ? r.json() : { covers: [] }))
+      .then((j: { covers?: string[] }) => {
+        const urls = (j.covers ?? []).slice(0, 6);
+        urls.forEach((u) => {
+          const img = new Image();
+          img.src = u;
+          img.decode?.().catch(() => {});
+        });
+        return urls;
+      })
+      .catch(() => {
+        coverCache.delete(p.id); // let a later open retry
+        return [];
+      });
+    coverCache.set(p.id, hit);
+  }
+  return hit;
+}
+
 function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: View; onPick: (id: string) => void }) {
   return (
     <ul className={`playlists ${view}`} key={view}>
       {items.map((p, i) => {
         return (
           <li key={p.id} style={{ "--i": Math.min(i, 24) } as CSSProperties}>
-            <button className={`tile${p.readable ? "" : " locked"}`} onClick={() => onPick(p.id)}>
+            <button
+              className={`tile${p.readable ? "" : " locked"}`}
+              onPointerEnter={() => warmCovers(p)}
+              onPointerDown={() => warmCovers(p)}
+              onFocus={() => warmCovers(p)}
+              onClick={() => onPick(p.id)}
+            >
               <Sketch delay={0.15 + Math.min(i, 24) * 0.035} />
               <Cover p={p} />
               <span className="tile-text">
@@ -286,23 +333,14 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   const sheetRef = useRef<HTMLDivElement>(null);
   const daily = !!p.schedule?.enabled;
 
-  // A few song covers for the shuffle animation, fetched (and preloaded) as soon as the panel opens.
+  // Usually already warm from pressing the card; otherwise this starts the fetch.
   useEffect(() => {
-    if (!p.readable) return;
     let live = true;
-    fetch(`/api/playlists/${p.id}/covers`)
-      .then((r) => (r.ok ? r.json() : { covers: [] }))
-      .then((j: { covers?: string[] }) => {
-        if (!live) return;
-        const urls = (j.covers ?? []).slice(0, 6);
-        urls.forEach((u) => (new Image().src = u));
-        setCovers(urls);
-      })
-      .catch(() => {});
+    warmCovers(p).then((urls) => live && setCovers(urls));
     return () => {
       live = false;
     };
-  }, [p.id, p.readable]);
+  }, [p]);
 
   const deckCovers =
     covers.length >= 4 ? covers : [...covers, ...(p.image ? [p.image] : []), ...DECK_FILL].slice(0, 5);

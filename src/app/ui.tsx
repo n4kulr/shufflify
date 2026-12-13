@@ -50,24 +50,6 @@ export function ShuffleArrows({ className = "" }: { className?: string }) {
   );
 }
 
-/** Flat die (shows five). */
-export function Die({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <rect x="3" y="3" width="18" height="18" rx="4" fill="#fff" stroke="var(--ink)" strokeWidth="2" />
-      {[
-        [8, 8],
-        [16, 8],
-        [12, 12],
-        [8, 16],
-        [16, 16],
-      ].map(([cx, cy]) => (
-        <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="1.7" fill="var(--ink)" />
-      ))}
-    </svg>
-  );
-}
-
 /** Lowercase "truffle" (true shuffle) where the "ff" is a green shuffle-arrows sticker. */
 /** "tru⤨le". `tag` hangs small under "le", starting right where the arrows end. */
 export function Wordmark({ size = "sm", tag }: { size?: "sm" | "lg"; tag?: string }) {
