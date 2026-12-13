@@ -128,11 +128,13 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
   font: 800 16px/1.2 var(--display); cursor: pointer; text-decoration: none; white-space: nowrap; color: var(--ink);
   transition: transform 0.18s var(--pop);
 }
-@media (hover: hover) { .btn:hover:not(:disabled) { transform: rotate(-1.5deg) scale(1.04); } }
-.btn:active:not(:disabled) { transform: rotate(1deg) scale(0.95); transition-duration: 0.06s; }
+/* hover: lift straight up (green ones' stripes start marching); press: sink */
+@media (hover: hover) { .btn:hover:not(:disabled) { transform: translateY(-3px); } }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.98); transition-duration: 0.06s; }
 .btn:disabled { cursor: progress; }
 .btn.green { background: var(--hatch), var(--grain), var(--green); }
-@media (hover: hover) { .btn.green:hover:not(:disabled) { background-position: 6px 0, 0 0, 0 0; } }
+@media (hover: hover) { .btn.green:hover:not(:disabled) { animation: march 0.6s linear infinite; } }
+@keyframes march { to { background-position: 64px 0, 0 0, 0 0; } }
 .btn.lg { padding: 14px 28px; font-size: 20px; }
 .btn.block { width: 100%; }
 .btn-icon { width: 24px; height: 24px; flex: none; }
@@ -189,7 +191,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 @keyframes appear { from { opacity: 0; } }
 @keyframes arcs { from { opacity: 0.35; } to { opacity: 0.95; } }
 @keyframes spin { to { rotate: 360deg; } }
-.scribble { font: 500 15px var(--hand); color: var(--on-mat); transform: rotate(-2deg); }
+.scribble { font: 500 15px var(--hand); color: var(--on-mat); }
 .fine-print {
   max-width: 1060px; margin: 0 auto; padding: 36px 20px 48px; border-top: 2.5px dashed var(--on-mat); color: var(--on-mat);
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 40px; font-size: 13px;
