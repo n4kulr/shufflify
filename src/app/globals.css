@@ -85,14 +85,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .coffee { width: 120px; height: 120px; }
 .star { color: var(--yellow); }
 .scribble-arrow { color: var(--on-mat); }
-.sticker { position: absolute; display: grid; place-items: center; width: 92px; height: 92px; pointer-events: none; }
-.sticker svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: url(#rough); }
-.sticker-bg { stroke: var(--ink); stroke-width: 2.5; }
-.sticker.yellow .sticker-bg { fill: var(--yellow); }
-.sticker.pink .sticker-bg { fill: var(--pink); }
-.sticker.lilac .sticker-bg { fill: var(--lilac); }
-.sticker-text { font: 700 8.6px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; fill: var(--ink); }
-.sticker-mid { position: relative; font: 800 13px/0.95 var(--display); text-align: center; text-transform: uppercase; letter-spacing: -0.02em; }
 .doodle { width: 1em; height: 1em; flex: none; }
 .sparkle { color: #fff; }
 .doodle.yellow { color: var(--yellow); }
@@ -179,7 +171,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .hero .d1 { width: 40px; height: 40px; top: -6px; right: -36px; animation: wobble 3s ease-in-out infinite; }
 .hero .d2 { width: 38px; height: 38px; top: 34px; right: -78px; animation: bob 3.4s ease-in-out infinite; }
 .hero .d3 { width: 26px; height: 26px; bottom: 8px; left: -40px; animation: wobble 2.6s ease-in-out 0.6s infinite; }
-.hero-sticker { left: -70px; top: -40px; rotate: -14deg; animation: bob 4s ease-in-out infinite; }
 .landing { position: relative; }
 .landing-ring { right: 6%; top: 8%; rotate: 30deg; opacity: 0.8; }
 .landing-star { width: 46px; height: 46px; left: 9%; bottom: 14%; rotate: -12deg; color: var(--pink); }
@@ -430,8 +421,6 @@ footer .spacer { flex: 1; }
   .playlists.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
   .tile-name { font-size: 15px; }
   .hero .d2 { right: -40px; top: -30px; }
-  .hero-sticker { width: 74px; height: 74px; left: -24px; top: -64px; }
-  .hero-sticker .sticker-mid { font-size: 10.5px; }
   .cta-arrow, .landing-ring, .landing-star { display: none; }
 
   /* the playlist sheet: one screen on a phone, nothing hanging off the sides */

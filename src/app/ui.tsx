@@ -138,26 +138,6 @@ export function CoffeeRing({ className = "", style }: Doodle) {
   );
 }
 
-/** Round sticker with text running around it. */
-export function Sticker({ text, children, tone = "yellow", className = "", style }: Doodle & { text: string; children?: ReactNode; tone?: "yellow" | "pink" | "lilac" }) {
-  const id = `sticker-${text.replace(/\W/g, "")}`;
-  return (
-    <span className={`sticker ${tone} ${className}`} style={style} aria-hidden>
-      <svg viewBox="0 0 100 100">
-        <defs>
-          <path id={id} d="M50 50m-36 0a36 36 0 1 1 72 0a36 36 0 1 1-72 0" />
-        </defs>
-        <circle cx="50" cy="50" r="47" className="sticker-bg" />
-        <circle cx="50" cy="50" r="47" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="4 5" opacity="0.7" />
-        <text className="sticker-text">
-          <textPath href={`#${id}`}>{text}</textPath>
-        </text>
-      </svg>
-      {children && <span className="sticker-mid">{children}</span>}
-    </span>
-  );
-}
-
 /**
  * SVG filters the CSS points at: `#rough` makes a straight border look drawn by hand,
  * `#crayon` breaks a fill up like wax on paper.
