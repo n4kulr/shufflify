@@ -139,7 +139,7 @@ export default function Dashboard() {
     return data.playlists
       .filter((p) => showAll || p.readable || p.needsReconnect)
       .filter((p) => !q || p.name.toLowerCase().includes(q))
-      .sort((a, b) => Number(!!b.schedule?.enabled) - Number(!!a.schedule?.enabled));
+      .sort((a, b) => b.total - a.total); // biggest first: they gain the most from a true shuffle
   }, [data, query, showAll]);
 
   const shuffledAlready = visible.filter((p) => p.copyOf);

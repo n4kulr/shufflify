@@ -1,61 +1,72 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Sketch from "../Sketch";
 import { Wordmark } from "../ui";
 
 const CREATE_URL = "https://developer.spotify.com/dashboard/create";
 const DEMO = "/setup-demo.mp4";
+const SAVE_KEY = "truffle:setup";
 const isId = (s: string) => /^[0-9a-f]{32}$/i.test(s);
 
 // Chrome's Document Picture-in-Picture: an always-on-top mini window that can hold any HTML.
 type DocPip = { requestWindow(o: { width: number; height: number }): Promise<Window> };
 const docPip = () => (typeof window !== "undefined" ? (window as unknown as { documentPictureInPicture?: DocPip }).documentPictureInPicture : undefined);
 
-function Copy({ label, value }: { label: string; value: string }) {
-  const [done, setDone] = useState(false);
+/** What they've done so far. Copying a value ticks its row, so the checklist mostly fills itself in. */
+type Progress = { opened?: boolean; name?: boolean; desc?: boolean; redirect?: boolean; saved?: boolean };
+type Key = keyof Progress;
+
+function Tick({ on }: { on?: boolean }) {
   return (
-    <button
-      type="button"
-      className="copy"
-      onClick={(e) => {
-        // Inside the floating window, use that window's clipboard (it has focus, the page doesn't).
-        const nav = (e.currentTarget.ownerDocument.defaultView ?? window).navigator;
-        nav.clipboard?.writeText(value).then(() => {
-          setDone(true);
-          setTimeout(() => setDone(false), 1500);
-        });
-      }}
-    >
-      <Sketch />
-      <span className="copy-label">{label}</span>
-      <code>{value}</code>
-      <span className="copy-cta">{done ? "copied ✓" : "copy"}</span>
-    </button>
+    <span className={`tick ${on ? "on" : ""}`} aria-hidden>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3.5 8.5l3 3 6-7" />
+      </svg>
+    </span>
   );
 }
 
-function Copies({ redirectUri }: { redirectUri: string }) {
+function Field({ field, value, done, onCopied, hint }: { field: string; value: string; done?: boolean; onCopied: () => void; hint?: React.ReactNode }) {
+  const [flash, setFlash] = useState(false);
   return (
-    <div className="copies">
-      <Copy label="App name" value="truffle" />
-      <Copy label="App description" value="shuffle" />
-      <Copy label="Redirect URI" value={redirectUri} />
+    <div className={`field ${done ? "done" : ""}`}>
+      <div className="field-top">
+        <Tick on={done} />
+        <span className="field-name">{field}</span>
+        {hint && <span className="field-hint">{hint}</span>}
+      </div>
+      <button
+        type="button"
+        className="copy"
+        onClick={(e) => {
+          // Inside the floating window, use that window's clipboard (it has focus, the page doesn't).
+          const nav = (e.currentTarget.ownerDocument.defaultView ?? window).navigator;
+          nav.clipboard?.writeText(value).then(() => {
+            onCopied();
+            setFlash(true);
+            setTimeout(() => setFlash(false), 1500);
+          });
+        }}
+      >
+        <Sketch />
+        <code>{value}</code>
+        <span className="copy-cta">{flash ? "copied ✓" : "copy"}</span>
+      </button>
     </div>
   );
 }
 
-function Paste({ id, setId, onGo }: { id: string; setId: (s: string) => void; onGo?: (id: string) => void }) {
+function Paste({ id, setId, onGo }: { id: string; setId: (s: string) => void; onGo: (id: string) => void }) {
   const ok = isId(id);
   return (
     <form
       action="/api/auth/login"
       className="paste"
       onSubmit={(e) => {
-        if (!onGo) return;
         e.preventDefault();
-        onGo(id);
+        if (ok) onGo(id);
       }}
     >
       <label className="search">
@@ -70,11 +81,94 @@ function Paste({ id, setId, onGo }: { id: string; setId: (s: string) => void; on
           aria-label="Client ID"
         />
       </label>
+      {id && !ok && <small className="paste-bad">that’s not it yet: a Client ID is 32 letters and numbers</small>}
       <button className={`btn block ${ok ? "green" : ""}`} disabled={!ok}>
         <Sketch delay={0.35} />
         log in with spotify
       </button>
     </form>
+  );
+}
+
+type GuideProps = {
+  redirectUri: string;
+  p: Progress;
+  mark: (k: Key, v?: boolean) => void;
+  id: string;
+  setId: (s: string) => void;
+  onGo: (id: string) => void;
+};
+
+/** The three steps as a checklist. Rendered on the page and, when floated, in the mini window. */
+export function Guide({ redirectUri, p, mark, id, setId, onGo }: GuideProps) {
+  const formDone = !!(p.name && p.desc && p.redirect && p.saved);
+  const done = [!!p.opened, formDone, isId(id)];
+  const current = done.indexOf(false);
+  const cls = (i: number) => (done[i] ? "done" : i === current ? "now" : "");
+  const toggleForm = () => (["name", "desc", "redirect", "saved"] as Key[]).forEach((k) => mark(k, !formDone));
+
+  return (
+    <ol className="steps">
+      <li className={cls(0)}>
+        <Sketch />
+        <button type="button" className="step-num" onClick={() => mark("opened", !p.opened)} aria-label={done[0] ? "mark step 1 not done" : "mark step 1 done"}>
+          {done[0] ? <Tick on /> : 1}
+        </button>
+        <h2>open Spotify’s app page</h2>
+        <a className="btn green" href={CREATE_URL} target="_blank" rel="noreferrer" onClick={() => mark("opened", true)}>
+          <Sketch delay={0.2} />
+          open it ↗
+        </a>
+        <p>Log in with your Spotify. If it asks, accept the terms. You’ll land on a form called <b>Create app</b>.</p>
+      </li>
+
+      <li className={cls(1)}>
+        <Sketch delay={0.1} />
+        <button type="button" className="step-num" onClick={toggleForm} aria-label={formDone ? "mark step 2 not done" : "mark step 2 done"}>
+          {formDone ? <Tick on /> : 2}
+        </button>
+        <h2>fill in the form, top to bottom</h2>
+        <div className="fields">
+          <Field field="App name" value="truffle" done={p.name} onCopied={() => mark("name")} />
+          <Field field="App description" value="shuffle" done={p.desc} onCopied={() => mark("desc")} />
+          <div className="field skip">
+            <div className="field-top">
+              <Tick on />
+              <span className="field-name">Website</span>
+              <span className="field-hint">leave it empty</span>
+            </div>
+          </div>
+          <Field
+            field="Redirect URIs"
+            value={redirectUri}
+            done={p.redirect}
+            onCopied={() => mark("redirect")}
+            hint={
+              <>
+                <b>not</b> Website · then press <b>Add</b>
+              </>
+            }
+          />
+          <label className={`field check ${p.saved ? "done" : ""}`}>
+            <input type="checkbox" checked={!!p.saved} onChange={(e) => mark("saved", e.target.checked)} />
+            <Tick on={p.saved} />
+            <span>
+              tick <b>Web API</b> and the terms box, then press <b>Save</b>
+            </span>
+          </label>
+        </div>
+      </li>
+
+      <li className={cls(2)}>
+        <Sketch delay={0.2} />
+        <span className="step-num">{done[2] ? <Tick on /> : 3}</span>
+        <h2>paste your Client ID</h2>
+        <p className="lead">
+          After <b>Save</b>, Spotify shows your app. Copy the <b>Client ID</b> near the top (not the secret).
+        </p>
+        <Paste id={id} setId={setId} onGo={onGo} />
+      </li>
+    </ol>
   );
 }
 
@@ -97,31 +191,54 @@ function dress(w: Window) {
       }
     }
   }
+  w.document.title = "truffle setup";
   w.document.documentElement.className = document.documentElement.className;
   w.document.body.className = "pip-body";
 }
 
 export default function Setup({ redirectUri, error }: { redirectUri: string; error?: string }) {
   const [id, setId] = useState("");
+  const [p, setP] = useState<Progress>({});
   const [pip, setPip] = useState<Window | null>(null);
+  const [canFloat, setCanFloat] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
 
-  // "open it": opens Spotify in a new tab and, where the browser can, floats the guide on top of it.
-  async function float() {
-    const dp = docPip();
-    if (!dp || pip) return;
+  useEffect(() => {
+    setCanFloat(!!docPip());
     try {
-      const w = await dp.requestWindow({ width: 380, height: 620 });
-      dress(w);
-      w.addEventListener("pagehide", () => setPip(null));
-      setPip(w);
-    } catch {
-      /* not allowed here: the page itself still has everything */
+      setP(JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"));
+    } catch {}
+  }, []);
+
+  const mark = (k: Key, v = true) =>
+    setP((prev) => {
+      const next = { ...prev, [k]: v };
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+  // Pop out: Chrome floats the whole checklist (video, copy buttons, paste box) above every tab;
+  // other browsers float just the video. This button does only that, so "open it" always opens Spotify
+  // (a click can't do both: each one uses up the browser's permission to open a window).
+  function popOut() {
+    const dp = docPip();
+    if (dp) {
+      if (pip) return pip.close();
+      dp.requestWindow({ width: 420, height: 720 })
+        .then((w) => {
+          dress(w);
+          w.addEventListener("pagehide", () => setPip(null));
+          setPip(w);
+        })
+        .catch(popVideo);
+      return;
     }
+    popVideo();
   }
 
-  // "pop it out": the demo floats over whatever tab they switch to. Safari only allows this synchronously
-  // inside the tap itself (no awaiting first), so every branch below fires straight away.
+  // Safari only allows video picture-in-picture synchronously inside the tap (no awaiting first).
   function popVideo() {
     const v = video.current as
       | (HTMLVideoElement & { webkitSupportsPresentationMode?: (m: string) => boolean; webkitSetPresentationMode?: (m: string) => void })
@@ -142,9 +259,14 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
 
   const go = (clientId: string) => {
     pip?.close();
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {}
     window.location.href = `/api/auth/login?client=${encodeURIComponent(clientId)}`;
     window.focus();
   };
+
+  const guide = { redirectUri, p, mark, id, setId, onGo: go };
 
   return (
     <main className="setup">
@@ -166,39 +288,18 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
       <div className="demo">
         <Sketch />
         <video ref={video} src={DEMO} poster="/setup-demo.jpg" autoPlay muted loop playsInline preload="auto" />
-        <button type="button" className="btn demo-pop" onClick={popVideo}>
+        <button type="button" className="btn demo-pop" onClick={popOut}>
           <Sketch delay={0.2} />
-          <PopIcon /> pop it out
+          <PopIcon /> {pip ? "close the float" : canFloat ? "float this guide" : "pop it out"}
         </button>
       </div>
+      {canFloat && !pip && (
+        <p className="setup-tip">
+          tip: press <b>float this guide</b> first. It stays on top while you’re on Spotify, with the copy buttons right there.
+        </p>
+      )}
 
-      <ol className="steps">
-        <li>
-          <Sketch />
-          <h2>open Spotify’s app page</h2>
-          <a className="btn green" href={CREATE_URL} target="_blank" rel="noreferrer" onClick={float}>
-            <Sketch delay={0.2} />
-            open it ↗
-          </a>
-          <p>Log in with your Spotify. If it asks, accept the terms.</p>
-        </li>
-
-        <li>
-          <Sketch delay={0.1} />
-          <h2>fill it in like this</h2>
-          <Copies redirectUri={redirectUri} />
-          <p>
-            Paste the redirect URI, then press <b>Add</b>. Tick <b>Web API</b> and the terms box, then <b>Save</b>.
-          </p>
-        </li>
-
-        <li>
-          <Sketch delay={0.2} />
-          <h2>paste your Client ID</h2>
-          <p>It’s at the top of the page Spotify shows you next.</p>
-          <Paste id={id} setId={setId} onGo={go} />
-        </li>
-      </ol>
+      <Guide {...guide} />
 
       <p className="setup-skip">
         nakul added you already? <a href="/api/auth/login?shared=1">skip this →</a>
@@ -207,14 +308,12 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
       {pip &&
         createPortal(
           <div className="pip">
+            <div className="pip-head">
+              <b>truffle setup</b>
+              <span>{[p.opened, p.name && p.desc && p.redirect && p.saved, isId(id)].filter(Boolean).length} of 3 done</span>
+            </div>
             <video src={DEMO} autoPlay muted loop playsInline />
-            <h2>fill it in like this</h2>
-            <Copies redirectUri={redirectUri} />
-            <p>
-              then <b>Add</b>, tick <b>Web API</b> + terms, <b>Save</b>.
-            </p>
-            <h2>then paste your Client ID</h2>
-            <Paste id={id} setId={setId} onGo={go} />
+            <Guide {...guide} />
           </div>,
           pip.document.body,
         )}
