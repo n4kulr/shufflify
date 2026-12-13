@@ -160,10 +160,9 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .landing { min-height: 100svh; max-width: 1060px; margin: 0 auto; padding: 48px 20px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; }
 .hero { position: relative; display: flex; flex-direction: column; align-items: center; font-size: clamp(64px, 14vw, 132px); }
 .hero-tag { align-self: flex-end; margin: -0.04em 0.02em 0 0; font: 500 13px/1 var(--hand); letter-spacing: 0.02em; color: var(--on-mat); opacity: 0.6; }
-/* die-cut stickers stuck right onto the letters: cream edge, slapped on once, then still */
+/* die-cut stickers beside the word: slapped on once, then still */
 .hero .sticker {
   position: absolute; overflow: visible;
-  filter: drop-shadow(2px 0 0 var(--paper)) drop-shadow(-2px 0 0 var(--paper)) drop-shadow(0 2px 0 var(--paper)) drop-shadow(0 -2px 0 var(--paper));
   animation: stick 0.4s var(--pop) backwards;
 }
 /* beside the word, never on it */
