@@ -8,9 +8,16 @@ const sans = Space_Grotesk({ subsets: ["latin"], weight: ["400", "500", "700"], 
 const mono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-mono" });
 const hand = Playpen_Sans({ subsets: ["latin"], weight: ["500"], variable: "--font-hand" });
 
+const DESCRIPTION =
+  "True shuffle for Spotify: every song equally likely, saved as a shuffled copy so your original is never touched. Works on Liked Songs, and can reshuffle automatically. Free.";
+
 export const metadata: Metadata = {
-  title: "truffle",
-  description: "Truffle: a true, seeded shuffle for your Spotify playlists, every day.",
+  // Share previews (Reddit, iMessage, Discord) need absolute image URLs.
+  metadataBase: new URL(process.env.APP_URL || "https://truffle.me.uk"),
+  title: "truffle: true shuffle for Spotify",
+  description: DESCRIPTION,
+  openGraph: { title: "truffle: true shuffle for Spotify", description: DESCRIPTION, siteName: "truffle", type: "website", url: "/" },
+  twitter: { card: "summary_large_image", title: "truffle: true shuffle for Spotify", description: DESCRIPTION },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
