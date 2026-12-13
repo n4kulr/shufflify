@@ -190,7 +190,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .scribble { font: 500 15px var(--hand); color: var(--on-mat); }
 .fine-print {
   max-width: 1060px; margin: 0 auto; padding: 36px 20px 48px; border-top: 2.5px dashed var(--on-mat); color: var(--on-mat);
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 40px; font-size: 13px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 28px 40px; font-size: 13px;
 }
 .fine-print h2 { margin: 0 0 6px; font: 500 17px var(--hand); }
 .fine-print p { margin: 0; opacity: 0.8; line-height: 1.55; }
