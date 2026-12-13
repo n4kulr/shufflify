@@ -34,13 +34,15 @@ function Record({ label }: { label: string }) {
       </svg>
       <span className="vinyl-shadow">
         <svg viewBox="-50 -50 100 100" className="vinyl-disc" aria-hidden>
-          <circle r="48" fill="var(--on-mat)" />
-          <circle r="44.5" fill="var(--ink)" />
-          <circle r="36" fill="none" stroke="#3b3b3b" strokeWidth="1.6" />
-          <circle r="29" fill="none" stroke="#3b3b3b" strokeWidth="1.6" />
-          <path d="M-34-12a36 36 0 0 1 22-22" fill="none" stroke="#5a5a5a" strokeWidth="2.4" strokeLinecap="round" />
-          <circle r="17" fill={label} />
-          <circle r="3.2" fill="var(--ink)" />
+          <circle r="47" fill="var(--on-mat)" stroke="var(--on-mat)" strokeWidth="2" pathLength={1} className="draw fill" />
+          <circle r="44.5" fill="var(--ink)" className="fill" style={{ "--at": "0.3s" } as CSSProperties} />
+          <circle r="36" fill="none" stroke="#3b3b3b" strokeWidth="1.6" pathLength={1} className="draw" style={{ "--at": "0.4s" } as CSSProperties} />
+          <circle r="29" fill="none" stroke="#3b3b3b" strokeWidth="1.6" pathLength={1} className="draw" style={{ "--at": "0.48s" } as CSSProperties} />
+          <path d="M-34-12a36 36 0 0 1 22-22" fill="none" stroke="#5a5a5a" strokeWidth="2.4" strokeLinecap="round" pathLength={1} className="draw" style={{ "--at": "0.55s" } as CSSProperties} />
+          <g className="label">
+            <circle r="17" fill={label} />
+            <circle r="3.2" fill="var(--ink)" />
+          </g>
         </svg>
       </span>
     </>
@@ -113,6 +115,7 @@ export default function VinylStack() {
           translate: held ? `${drag.x}px ${drag.y}px` : `${slot.x}px ${slot.y}px`,
           rotate: `${held ? 0 : slot.rot}deg`,
           zIndex: held ? 10 : slot.z,
+          "--d": `${rec * 0.14}s`, // records draw in one after another
         } as CSSProperties;
         return (
           <span

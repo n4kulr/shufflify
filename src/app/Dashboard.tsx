@@ -415,9 +415,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
               </p>
             ) : (
               <>
-                {p.copyOf ? (
-                  <p className="lede">from {p.copyOf}</p>
-                ) : (
+                {!p.copyOf && (
                   <div className="flow" aria-label={`Your playlist stays untouched. The shuffle goes into ${p.schedule?.copyId ? "your copy" : "a new playlist"}, 🔀 ${p.name}.`}>
                     <span className="flow-item">
                       <Cover p={p} />

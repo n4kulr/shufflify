@@ -184,11 +184,20 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .vinyl.grabbed { cursor: grabbing; scale: 1.08; transition: scale 0.15s var(--pop); }
 .vinyl-shadow { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .vinyl-disc { display: block; width: 100%; height: 100%; animation: spin 2.4s linear infinite; }
+/* first visit: each record is drawn (rim, grooves, shine), filled, then its label pops on */
+.vinyl-disc .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: pen 0.45s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--d) + var(--at, 0s)) forwards; }
+.vinyl-disc .fill { animation: vfill 0.3s ease calc(var(--d) + var(--at, 0s)) backwards; }
+.vinyl-disc .label { transform-box: fill-box; transform-origin: center; animation: vpop 0.35s var(--pop) calc(var(--d) + 0.62s) backwards; }
+.vinyl-disc .draw.fill { animation: pen 0.45s cubic-bezier(0.65, 0, 0.35, 1) var(--d) forwards, vfill 0.3s ease calc(var(--d) + 0.3s) backwards; }
+@keyframes vfill { from { fill-opacity: 0; } }
+@keyframes vpop { from { transform: scale(0); } }
+
 .vinyl.grabbed .vinyl-disc { animation-duration: 0.8s; }
 .vinyl-arcs { /* viewBox is 1.28x the disc's, centred on it */
   position: absolute; left: -14%; top: -14%; width: 128%; height: 128%; overflow: visible; pointer-events: none;
-  animation: arcs 1.2s ease-in-out infinite alternate;
+  animation: arcs 1.2s ease-in-out infinite alternate, appear 0.3s ease calc(var(--d) + 0.8s) backwards; /* hidden until drawn */
 }
+@keyframes appear { from { opacity: 0; } }
 @keyframes arcs { from { opacity: 0.35; } to { opacity: 0.95; } }
 @keyframes spin { to { rotate: 360deg; } }
 .scribble { font: 500 15px var(--hand); color: var(--on-mat); transform: rotate(-2deg); }
@@ -283,7 +292,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 /* ── panel (selected playlist) ──────────────────── */
 .scrim {
   position: fixed; inset: 0; z-index: 50; overflow: hidden auto; overscroll-behavior: contain;
-  display: grid; place-items: center; padding: 24px 16px;
+  display: flex; flex-direction: column; align-items: center; padding: 24px 16px;
   background:
     linear-gradient(var(--mat-major) 1px, transparent 1px) -1px -1px / 120px 120px,
     linear-gradient(90deg, var(--mat-major) 1px, transparent 1px) -1px -1px / 120px 120px,
@@ -295,7 +304,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 }
 .scrim.closing { animation: fade 0.15s ease reverse both; }
 @keyframes fade { from { opacity: 0; } }
-.sheet { position: relative; width: min(920px, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; align-items: center; padding-top: 56px; outline: none; }
+.sheet { position: relative; margin: auto 0; width: min(920px, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; align-items: center; padding-top: 56px; outline: none; }
 .back { position: absolute; top: 0; left: 0; border: 0; border-radius: 999px; background: var(--card) var(--grain); padding: 6px 16px; font-weight: 700; cursor: pointer; rotate: -2deg; transition: transform 0.15s var(--pop); }
 @media (hover: hover) { .back:hover { transform: translateX(-4px); } }
 
@@ -346,7 +355,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .toggle input:checked + .switch::after { transform: translate(22px, -50%); }
 .toggle input:focus-visible + .switch { outline: 3px solid var(--blue); outline-offset: 3px; }
 .toggle input:disabled + .switch { opacity: 0.6; }
-.lede { margin: 0; font: 400 13px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 /* original → copy, so it's obvious the original is left alone */
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .flow-item { display: flex; align-items: center; gap: 9px; min-width: 0; }
@@ -478,7 +486,7 @@ footer .spacer { flex: 1; }
   .cta-arrow, .landing-ring, .landing-star { display: none; }
 
   /* the playlist sheet: one screen on a phone, nothing hanging off the sides */
-  .scrim { place-items: start center; padding: 14px 16px 24px; }
+  .scrim { padding: 14px 16px 24px; }
   .sheet { gap: 22px; padding-top: 50px; }
   .polaroid {
     display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: 14px; align-content: center;
