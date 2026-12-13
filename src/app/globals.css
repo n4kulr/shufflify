@@ -339,11 +339,13 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .toggle input { position: absolute; opacity: 0; pointer-events: none; }
 .switch { position: relative; width: 52px; height: 30px; flex: none; border: 2px solid var(--ink); border-radius: 10px; background: #eae3d2; transition: background 0.15s; }
 .switch::after {
-  content: ""; position: absolute; top: 50%; left: 3px; width: 20px; height: 20px; border-radius: 7px;
-  background: var(--card); border: 2px solid var(--ink); transform: translateY(-50%); transition: transform 0.2s var(--pop);
+  /* border-box (pseudo-elements don't get the global rule): the knob is exactly 20px, sitting 3px from every
+     inner edge of the 48×26 track; its corners follow the track's (10 outer − 2 border − 3 gap = 5). */
+  content: ""; box-sizing: border-box; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 5px;
+  background: var(--card); border: 2px solid var(--ink); transition: transform 0.2s var(--pop);
 }
 .toggle input:checked + .switch { background: var(--yellow); }
-.toggle input:checked + .switch::after { transform: translate(22px, -50%); }
+.toggle input:checked + .switch::after { transform: translateX(22px); }
 .toggle input:focus-visible + .switch { outline: 3px solid var(--blue); outline-offset: 3px; }
 .toggle input:disabled + .switch { opacity: 0.6; }
 /* original → copy, so it's obvious the original is left alone */
