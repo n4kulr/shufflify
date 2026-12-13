@@ -204,7 +204,7 @@ export default function Dashboard() {
         </button>
         <span className="spacer" />
         <span>
-          not affiliated with Spotify · made with &lt;3 by <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">nakul</a>
+          made with &lt;3 by <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">nakul</a>
         </span>
       </footer>
 

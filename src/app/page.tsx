@@ -55,7 +55,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         </section>
         <section>
           <h2>what we don’t</h2>
-          <p>We never change your original playlists, never read your listening history, and never sell or share anything.</p>
+          <p>We never change your original playlists, never read your listening history, and never sell or share anything. Truffle isn’t made by or affiliated with Spotify.</p>
         </section>
         <section>
           <h2>leaving</h2>
@@ -70,7 +70,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         <p className="fine-sign">
           <span>truffle</span>
           <span>
-            not affiliated with Spotify · made with &lt;3 by{" "}
+            made with &lt;3 by{" "}
             <a href="https://nakulr.vercel.app/" target="_blank" rel="noreferrer">
               nakul
             </a>
