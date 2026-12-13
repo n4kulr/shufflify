@@ -153,7 +153,7 @@ describe("already-shuffled playlists", () => {
     expect(again.ok && again.result.targetPlaylistId).toBe(copyId);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "two"));
     expect(sp.details[copyId].name).toBe("🔀 Src");
-    expect(sp.details[copyId].description).toMatch(/^truly shuffled by truffle\.com · play with shuffle off! · seed: two \[\d\d\/\d\d\]$/);
+    expect(sp.details[copyId].description).toMatch(/^truly shuffled by truffle\.me\.uk · play with shuffle off! · seed: two \[\d\d\/\d\d\]$/);
     expect(sp.created.every((c) => c.name === "🔀 Src")).toBe(true);
     expect(sp.playlists[SRC]).toEqual(uris);
   });

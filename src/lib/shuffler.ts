@@ -52,10 +52,10 @@ export function baseName(name: string) {
     else return name;
   }
 }
-/** e.g. "truly shuffled by truffle.com · play with shuffle off! · seed: neon-4 [16/12]" (Spotify drops line breaks). */
+/** e.g. "truly shuffled by truffle.me.uk · play with shuffle off! · seed: neon-4 [16/12]" (Spotify drops line breaks). */
 const description = (seed: string) => {
   const [, mm, dd] = todayUtc().split("-");
-  return `truly shuffled by truffle.com · play with shuffle off! · seed: ${seed} [${dd}/${mm}]`;
+  return `truly shuffled by truffle.me.uk · play with shuffle off! · seed: ${seed} [${dd}/${mm}]`;
 };
 
 /** Best-effort: a cover problem never fails the shuffle itself. */
