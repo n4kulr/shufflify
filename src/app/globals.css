@@ -462,6 +462,7 @@ footer .spacer { flex: 1; }
   .cta-row { flex-direction: column; gap: 28px; }
   .landing { gap: 44px; }
   .fine-print { grid-template-columns: minmax(0, 1fr); padding: 28px 16px 40px; }
+  .fine-print, footer { border-top: 0; } /* the dashed rule peeks above Safari's toolbar before you scroll */
   .app { padding: 0 16px; }
   .topbar { flex-wrap: wrap; }
   .search { order: 3; width: 100%; }
