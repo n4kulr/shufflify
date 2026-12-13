@@ -171,6 +171,17 @@ describe("already-shuffled playlists", () => {
     expect(creates(sp.calls)).toBe(0);
   });
 
+  it("an unlinked copy takes its cover from the original with the same name", async () => {
+    const orphan = "orphanB00000000000000";
+    const sp = fakeSpotify({ extra: [{ id: orphan, name: "🔀 Src", uris: uris.slice(0, 30) }] });
+
+    const r = await runAndRecord({ userId: "u1", playlistId: orphan, playlistName: "🔀 Src", seed: "s2", trigger: "manual" });
+    expect(r.ok && r.result.targetPlaylistId).toBe(orphan);
+    expect(r.ok && r.result.cover).toBe("set");
+    expect(Buffer.from(sp.covers[orphan], "base64").subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    expect(sp.covers[SRC]).toBeUndefined();
+  });
+
   it("adopts a leftover (old-style) copy instead of making a duplicate", async () => {
     const src = "mixSource000000000000";
     const leftover = "leftover0000000000000";

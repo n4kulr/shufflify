@@ -107,7 +107,8 @@ async function readShufflable(token: string, playlistId: string, seed: string) {
  * - Picking a copy Truffle has no record of (e.g. after "delete my data") reshuffles it in place,
  *   rather than creating "🔀 🔀 <name>".
  * - The copy gets the original's cover, darkened, with a shuffle icon on it. That happens on manual
- *   runs and when a copy is first made, not on every daily run.
+ *   runs and when a copy is first made, not on every daily run. An unlinked copy finds its original
+ *   by name for this; with no original, its cover is left alone.
  */
 export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   const token = await accessTokenFor(req.userId);
@@ -119,8 +120,14 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed);
     await updatePlaylistDetails(token, picked.id, { name: copyName(picked.name), description: description(req.seed) });
     await replacePlaylistItems(token, picked.id, shuffled);
-    // Its own cover may already be one of ours, and there's no original to take one from.
-    return { trackCount: shuffled.length, skipped, targetPlaylistId: picked.id, seed: req.seed, cover: "skipped" };
+    // No record of its original, so find it by name to take the cover from. Never reuse the copy's
+    // own image: it may already be one of ours, and dimming it again would stack.
+    const base = baseName(picked.name);
+    const original = mine.find((p) => p.id !== picked.id && !isCopyName(p.name) && p.name === base);
+    let cover: ShuffleResult["cover"] = "skipped";
+    if (original) cover = await setCover(token, picked.id, original.images?.[0]?.url ?? null);
+    else console.info("cover skipped: no original named", JSON.stringify(base), "for copy", picked.id);
+    return { trackCount: shuffled.length, skipped, targetPlaylistId: picked.id, seed: req.seed, cover };
   }
 
   const { shuffled, skipped } = await readShufflable(token, src.playlistId, req.seed);
