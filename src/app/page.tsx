@@ -1,6 +1,6 @@
 import { getSessionUser } from "@/lib/session";
 import Sketch from "./Sketch";
-import { CoffeeRing, Note, ScribbleArrow, ScribbleStar, Sparkle, Wordmark } from "./ui";
+import { Note, ScribbleArrow, Sparkle, Wordmark } from "./ui";
 import VinylStack from "./VinylStack";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +19,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           <Note className="sticker s2 pink" sticker />
           <Sparkle className="sticker s3 green" sticker />
         </header>
-        <CoffeeRing className="landing-ring" />
-        <ScribbleStar className="landing-star" />
 
         {error && (
           <p className="error">

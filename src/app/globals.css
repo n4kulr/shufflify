@@ -45,21 +45,6 @@ body {
   min-height: 100vh;
   overflow-x: clip; /* tilted cards and doodles hang off the edges; never let them widen the page */
 }
-body::before, body::after { content: ""; position: fixed; z-index: 0; pointer-events: none; }
-body::before { /* top ruler */
-  top: 0; left: 0; right: 0; height: 14px;
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.55) 1px, transparent 1px) -1px 0 / 120px 14px no-repeat repeat,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.4) 1px, transparent 1px) -1px 0 / 24px 8px no-repeat repeat;
-  background-repeat: repeat-x;
-}
-body::after { /* left ruler */
-  top: 0; bottom: 0; left: 0; width: 14px;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.55) 1px, transparent 1px) 0 -1px / 14px 120px,
-    linear-gradient(rgba(255, 255, 255, 0.4) 1px, transparent 1px) 0 -1px / 8px 24px;
-  background-repeat: repeat-y;
-}
 body > * { position: relative; z-index: 1; }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
@@ -92,7 +77,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .asset { display: block; position: absolute; pointer-events: none; }
 .paperclip { width: 22px; height: 56px; }
 .staples { width: 46px; height: 14px; }
-.coffee { width: 120px; height: 120px; }
 .star { color: var(--yellow); }
 .scribble-arrow { color: var(--on-mat); }
 .doodle { width: 1em; height: 1em; flex: none; }
@@ -135,7 +119,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .wordmark.lg .ff path { stroke-dasharray: 70; animation: draw-ff 0.7s ease-out both; }
 @keyframes draw-ff { from { stroke-dashoffset: 70; } }
 .wordmark .le { position: relative; }
-.wordmark-tag { position: absolute; left: 0.04em; top: 100%; margin-top: 2px; font: 500 13px/1 var(--hand); letter-spacing: 0.02em; color: var(--on-mat); opacity: 0.6; white-space: nowrap; }
+.wordmark-tag { position: absolute; left: 0.04em; top: 89%; font: 500 13px/1 var(--hand); letter-spacing: 0.02em; color: var(--on-mat); opacity: 0.6; white-space: nowrap; }
 
 /* ── buttons ────────────────────────────────────── */
 .btn {
@@ -172,8 +156,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .hero .s3 { width: max(16px, 0.16em); height: max(16px, 0.16em); bottom: 0.24em; left: -0.2em; rotate: -8deg; animation-delay: 1.05s; }
 @keyframes stick { from { opacity: 0; transform: scale(1.6) rotate(-20deg); } }
 .landing { position: relative; }
-.landing-ring { right: 6%; top: 8%; rotate: 30deg; opacity: 0.8; }
-.landing-star { width: 46px; height: 46px; left: 9%; bottom: 14%; rotate: -12deg; color: var(--pink); }
 .cta { position: relative; }
 .cta-arrow { width: 74px; height: 50px; left: -84px; top: -40px; rotate: -6deg; }
 
@@ -343,7 +325,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
     repeating-linear-gradient(transparent 0 31px, rgba(77, 139, 255, 0.2) 31px 32px),
     var(--grain), #fffdf6;
 }
-.controls-wrap .ring { right: -44px; bottom: -46px; opacity: 0.9; } /* a mug stain on the kraft, under the page */
 .status { margin: -6px 0 0; font: 700 13px var(--mono); text-align: center; animation: paste 0.3s var(--pop) both; }
 .status small { display: block; margin-top: 4px; font: 500 13px var(--hand); color: var(--ink); }
 .perf { border: 0; height: 10px; margin: 0; color: var(--ink);
@@ -489,7 +470,7 @@ footer .spacer { flex: 1; }
   .search { order: 3; width: 100%; }
   .playlists.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
   .tile-name { font-size: 15px; }
-  .cta-arrow, .landing-ring, .landing-star { display: none; }
+  .cta-arrow { display: none; }
 
   /* the playlist sheet: one screen on a phone, nothing hanging off the sides */
   .scrim { padding: 14px 16px 24px; }
@@ -506,7 +487,6 @@ footer .spacer { flex: 1; }
   .polaroid .stamp { top: 50%; left: 54px; font-size: 12px; padding: 4px 7px; border-width: 3px; }
   .controls { gap: 16px; padding: 22px 16px 18px 28px; }
   .controls-wrap::before { inset: 8px -4px -8px 4px; }
-  .controls-wrap .ring { right: -10px; bottom: -34px; width: 84px; height: 84px; }
 
   .album { padding: 16px 14px 22px; }
   .stamps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; }

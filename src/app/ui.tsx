@@ -135,17 +135,6 @@ export function ScribbleStar({ className = "", style }: Doodle) {
   );
 }
 
-/** Coffee-mug ring stain. */
-export function CoffeeRing({ className = "", style }: Doodle) {
-  return (
-    <svg viewBox="0 0 100 100" className={`asset coffee ${className}`} style={style} fill="none" aria-hidden>
-      <circle cx="50" cy="50" r="40" stroke="#7a4a1e" strokeWidth="5" strokeDasharray="190 12 40 9" opacity="0.35" />
-      <circle cx="51" cy="49" r="37" stroke="#7a4a1e" strokeWidth="1.5" strokeDasharray="80 30" opacity="0.3" />
-      <circle cx="86" cy="70" r="3" fill="#7a4a1e" opacity="0.3" />
-    </svg>
-  );
-}
-
 /**
  * SVG filters the CSS points at: `#rough` makes a straight border look drawn by hand,
  * `#crayon` breaks a fill up like wax on paper.

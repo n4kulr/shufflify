@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import ShuffleDeck from "./ShuffleDeck";
 import Sketch from "./Sketch";
-import { CoffeeRing, Die, Note, Paperclip, ScribbleStar, ShuffleArrows, Sparkle, Wordmark } from "./ui";
+import { Die, Note, Paperclip, ScribbleStar, ShuffleArrows, Sparkle, Wordmark } from "./ui";
 
 interface PlaylistView {
   id: string;
@@ -406,7 +406,6 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
         </div>
 
         <div className="controls-wrap">
-          <CoffeeRing className="ring" />
           <div className="controls">
             <Sketch delay={0.2} />
             {!p.readable ? (
