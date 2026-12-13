@@ -72,6 +72,11 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 }
 .sketch .pass2 { stroke-width: 1; opacity: 0.22; animation-delay: calc(var(--delay) + var(--dur) * 0.85); }
 @keyframes pen { to { stroke-dashoffset: 0; } }
+@property --edge { syntax: "*"; inherits: false; } /* each control gets its own outline, never its parent's */
+/* filled controls: no fill outside their own line. The clip would hide the focus ring, so the line turns blue instead. */
+.btn, .back, .search, .seg, .notice, .error { clip-path: var(--edge, none); }
+.btn:focus-visible, .back:focus-visible { outline: none; }
+.btn:focus-visible .sketch path, .back:focus-visible .sketch path, .search:focus-within .sketch path { stroke: var(--blue); }
 
 /* ── doodles + collage assets ────────────────────── */
 .asset { display: block; position: absolute; pointer-events: none; }
