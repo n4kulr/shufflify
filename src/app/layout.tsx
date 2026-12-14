@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Bricolage_Grotesque, Playpen_Sans, Space_Grotesk, Space_Mono } from "next/font/google";
 import "./globals.css";
 import { InkFilters } from "./ui";
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <InkFilters />
         {children}
+        <Analytics />
       </body>
     </html>
   );
