@@ -187,7 +187,7 @@ describe("already-shuffled playlists", () => {
     expect(again.ok && again.result.targetPlaylistId).toBe(copyId);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "two"));
     expect(sp.details[copyId].name).toBe("🔀 Src");
-    expect(sp.details[copyId].description).toMatch(/^truly shuffled by truffle\.me\.uk · play with shuffle off! · seed: two \[\d\d\/\d\d\]$/);
+    expect(sp.details[copyId].description).toMatch(/^truly shuffled by truffle\.me\.uk · play with shuffle off! · seed: two · last shuffled: \d\d\/\d\d \d\d:\d\d$/);
     expect(sp.created.every((c) => c.name === "🔀 Src")).toBe(true);
     expect(sp.playlists[SRC]).toEqual(uris);
   });
@@ -245,6 +245,16 @@ describe("already-shuffled playlists", () => {
     const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "s3", trigger: "manual" });
     expect(r.ok && r.result.cover).toBe("noscope");
     expect(Object.keys(sp.covers)).toEqual([]);
+  });
+});
+
+describe("last shuffled time", () => {
+  it("is written in the user's time zone, falling back to UTC", async () => {
+    const { shuffledAt } = await import("./shuffler");
+    const t = new Date("2026-12-16T06:23:00Z");
+    expect(shuffledAt(t, "Australia/Sydney")).toBe("16/12 17:23");
+    expect(shuffledAt(t, null)).toBe("16/12 06:23");
+    expect(shuffledAt(t, "Not/AZone")).toBe("16/12 06:23");
   });
 });
 

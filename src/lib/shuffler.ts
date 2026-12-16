@@ -1,4 +1,4 @@
-import { ensureSchedule, getSchedule, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
+import { ensureSchedule, getSchedule, getUser, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
 import { LIKED_COVER, shuffledCover } from "./cover";
 import { inPlaceMoves, shuffle } from "./shuffle";
 import {
@@ -37,7 +37,6 @@ export interface ShuffleResult {
 
 export class ShuffleRefused extends Error {}
 
-export const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Copies are named "🔀 <original>". Earlier versions used "<original> 🔀" and, before that, a
@@ -57,11 +56,22 @@ export function baseName(name: string) {
     else return name;
   }
 }
-/** e.g. "truly shuffled by truffle.me.uk · play with shuffle off! · seed: neon-4 [16/12]" (Spotify drops line breaks). */
-const description = (seed: string) => {
-  const [, mm, dd] = todayUtc().split("-");
-  return `truly shuffled by truffle.me.uk · play with shuffle off! · seed: ${seed} [${dd}/${mm}]`;
-};
+/** "16/12 17:23" in the user's own time zone (UTC if we don't know it, or it's not a real zone). */
+export function shuffledAt(now: Date, tz?: string | null) {
+  const opts: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: tz || "UTC" }).formatToParts(now);
+  } catch {
+    parts = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: "UTC" }).formatToParts(now);
+  }
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("day")}/${get("month")} ${get("hour")}:${get("minute")}`;
+}
+
+/** e.g. "truly shuffled by truffle.me.uk · play with shuffle off! · seed: neon-4 · last shuffled: 16/12 17:23" (Spotify drops line breaks). */
+const description = (seed: string, tz?: string | null) =>
+  `truly shuffled by truffle.me.uk · play with shuffle off! · seed: ${seed} · last shuffled: ${shuffledAt(new Date(), tz)}`;
 
 /** Best-effort: a cover problem never fails the shuffle itself. */
 async function setCover(token: string, playlistId: string, sourceImage: string | null): Promise<ShuffleResult["cover"]> {
@@ -117,13 +127,14 @@ async function readShufflable(token: string, playlistId: string, seed: string) {
  */
 export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   const token = await accessTokenFor(req.userId);
+  const tz = (await getUser(req.userId))?.tz;
   const src = await resolveSource(req.userId, req.playlistId, req.playlistName);
   const mine = (await getMyPlaylists(token)).filter(Boolean);
   const picked = mine.find((p) => p.id === src.playlistId);
 
   if (picked && picked.owner.id === req.userId && isCopyName(picked.name)) {
     const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed);
-    await updatePlaylistDetails(token, picked.id, { name: copyName(picked.name), description: description(req.seed) });
+    await updatePlaylistDetails(token, picked.id, { name: copyName(picked.name), description: description(req.seed, tz) });
     await replacePlaylistItems(token, picked.id, shuffled);
     // No record of its original, so find it by name to take the cover from. Never reuse the copy's
     // own image: it may already be one of ours, and dimming it again would stack.
@@ -158,10 +169,10 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     // Keep the copy's name in sync if the original was renamed.
     await updatePlaylistDetails(token, targetId, {
       name: copyName(src.playlistName),
-      description: description(req.seed),
+      description: description(req.seed, tz),
     });
   } else {
-    targetId = (await createPlaylist(token, copyName(src.playlistName), description(req.seed))).id;
+    targetId = (await createPlaylist(token, copyName(src.playlistName), description(req.seed, tz))).id;
     created = true;
   }
   // Hard guarantee: never overwrite the original.

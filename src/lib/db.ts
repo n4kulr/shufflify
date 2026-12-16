@@ -12,6 +12,8 @@ export interface User {
   scopes: string | null;
   /** The user's own Spotify app (PKCE), or null for Truffle's shared one. */
   client_id: string | null;
+  /** IANA time zone from their browser (e.g. "Australia/Sydney"), for times written into playlist descriptions. */
+  tz: string | null;
 }
 
 export interface Schedule {
@@ -87,6 +89,7 @@ async function db(): Promise<Client> {
     // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so "duplicate column" is expected.
     .then(() => client!.execute("ALTER TABLE users ADD COLUMN scopes TEXT").catch(() => {}))
     .then(() => client!.execute("ALTER TABLE users ADD COLUMN client_id TEXT").catch(() => {}))
+    .then(() => client!.execute("ALTER TABLE users ADD COLUMN tz TEXT").catch(() => {}))
     .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN interval_hours INTEGER NOT NULL DEFAULT 24").catch(() => {}))
     .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN last_run_at INTEGER").catch(() => {}))
     .then(() => undefined);
@@ -107,7 +110,7 @@ async function run(sql: string, args: (string | number | null)[] = []): Promise<
 
 /** Called on every login. A login is a fresh authorization, which restarts Spotify's 6-month refresh-token clock. */
 export async function upsertUser(
-  u: Omit<User, "authorized_at" | "scopes" | "client_id"> & { access_token: string; scopes?: string | null; client_id?: string | null },
+  u: Omit<User, "authorized_at" | "scopes" | "client_id" | "tz"> & { access_token: string; scopes?: string | null; client_id?: string | null },
 ) {
   const now = Date.now();
   await run(
@@ -128,6 +131,8 @@ export async function saveTokens(id: string, accessToken: string, expiresAt: num
     await run(`UPDATE users SET access_token = ?, access_expires_at = ?, refresh_token_enc = ? WHERE id = ?`, [accessToken, expiresAt, refreshTokenEnc, id]);
   else await run(`UPDATE users SET access_token = ?, access_expires_at = ? WHERE id = ?`, [accessToken, expiresAt, id]);
 }
+
+export const setUserTz = (id: string, tz: string) => run(`UPDATE users SET tz = ? WHERE id = ?`, [tz, id]);
 
 export const deleteUser = (id: string) => run(`DELETE FROM users WHERE id = ?`, [id]);
 

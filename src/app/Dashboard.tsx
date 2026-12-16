@@ -454,8 +454,13 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     return () => window.removeEventListener("beforeunload", warn);
   }, [progress]);
 
-  const post = async (body: unknown) => {
-    const res = await fetch("/api/shuffle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const post = async (body: Record<string, unknown>) => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const res = await fetch("/api/shuffle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, tz }),
+    }).catch(() => null);
     // Logged out (or the account is gone): back to the front page to log in, like loading the library does.
     if (res?.status === 401) {
       const json = await res.json().catch(() => ({}));
@@ -721,12 +726,14 @@ function InPlaceNote() {
         Shuffles this playlist itself instead of making a copy. Every song keeps its date added. Big playlists can take a few
         minutes, so keep this tab open.{" "}
         <button type="button" className="info-btn" aria-expanded={open} aria-label="How it works" onClick={() => setOpen((v) => !v)}>
-          i
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <circle cx="8" cy="4.6" r="1.25" />
+            <path d="M8 7.4v4.6" />
+          </svg>
         </button>
       </p>
       {open && (
         <div className="info-card" role="note">
-          <Sketch />
           <b>How it works</b>
           <p>
             Spotify only lets apps move one song at a time. So instead of making a new playlist, Truffle moves each song to a random

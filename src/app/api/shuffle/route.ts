@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { setUserTz } from "@/lib/db";
 import { clearSession, getSessionUser } from "@/lib/session";
 import { newSeed } from "@/lib/shuffle";
 import { runAndRecord, runInPlaceAndRecord } from "@/lib/shuffler";
@@ -23,6 +24,10 @@ export async function POST(req: NextRequest) {
   if (!/^[A-Za-z0-9]{10,40}$/.test(playlistId) || !playlistName)
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
 
+  // Remember their time zone, so "last shuffled" in a copy's description (daily runs too) is their local time.
+  const tz = typeof body?.tz === "string" ? body.tz.slice(0, 64) : "";
+  if (tz && tz !== user.tz && isTimeZone(tz)) await setUserTz(userId, tz).catch(() => {});
+
   if (body?.mode === "inplace") {
     const step = Number.isInteger(body.step) && body.step >= 0 ? body.step : 0;
     const snapshot = typeof body.snapshot === "string" ? body.snapshot : undefined;
@@ -33,4 +38,13 @@ export async function POST(req: NextRequest) {
 
   const out = await runAndRecord({ userId, playlistId, playlistName, seed, trigger: "manual" });
   return out.ok ? NextResponse.json(out.result) : NextResponse.json({ error: out.error }, { status: 422 });
+}
+
+function isTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
 }
