@@ -606,5 +606,9 @@ span.step-num { cursor: default; }
 .picker-custom input { width: 64px; }
 .picker-custom select { flex: 1; }
 .picker-custom .btn { padding: 8px 16px; font-size: 15px; }
+.confirm p { margin: 0 0 18px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.confirm p b { color: var(--ink); }
+.confirm-actions { display: flex; gap: 10px; }
+.confirm-actions .btn { flex: 1; justify-content: center; }
 .picker-note { display: block; margin-top: 10px; font: 400 12px var(--mono); color: var(--muted); }
 .picker-off { display: block; margin: 14px auto 0; font-size: 14px; }

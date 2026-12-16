@@ -411,6 +411,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   // Shuffle the playlist itself with moves, keeping every song's "date added". Off each time the panel opens.
   const canInPlace = !p.liked && p.readable;
   const [inPlace, setInPlace] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<{ step: number; moves: number } | null>(null);
 
   // Usually already warm from pressing the card; otherwise this starts the fetch.
@@ -457,7 +458,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     fetch("/api/shuffle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
 
   async function shuffleNow() {
-    if (inPlace && !confirm(`Shuffle “${p.name}” itself? Every song keeps its date added, but the current order is gone for good.`)) return;
+    setConfirming(false);
     setBusy("shuffle");
     setMsg(null);
     setDeck("run");
@@ -593,7 +594,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                 )}
 
                 <div className="actions">
-                  <button className="btn green lg block" disabled={busy !== null} onClick={shuffleNow}>
+                  <button className="btn green lg block" disabled={busy !== null} onClick={() => (inPlace ? setConfirming(true) : shuffleNow())}>
                     <Sketch delay={0.35} />
                     <ShuffleArrows className="btn-icon" />
                     {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
@@ -665,6 +666,8 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
         </div>
       </div>
 
+      {confirming && <ConfirmInPlace name={p.name} onYes={shuffleNow} onNo={() => setConfirming(false)} />}
+
       {picking && (
         <IntervalPicker
           value={every}
@@ -692,6 +695,44 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
           </p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Are-you-sure for an in-place shuffle, in the same paper pop-up as the interval picker. */
+function ConfirmInPlace({ name, onYes, onNo }: { name: string; onYes: () => void; onNo: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onNo();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onNo]);
+
+  return (
+    <div className="picker-scrim" onMouseDown={(e) => e.target === e.currentTarget && onNo()}>
+      <div className="picker confirm" role="alertdialog" aria-modal="true" aria-label="Shuffle in place?" tabIndex={-1} ref={ref}>
+        <Sketch />
+        <h2>shuffle it in place?</h2>
+        <p>
+          <b>{name}</b> itself gets reordered. Every song keeps its date added, but the order it’s in now is gone for good.
+        </p>
+        <div className="confirm-actions">
+          <button type="button" className="btn" onClick={onNo}>
+            <Sketch delay={0.15} />
+            cancel
+          </button>
+          <button type="button" className="btn green" onClick={onYes}>
+            <Sketch delay={0.25} />
+            <ShuffleArrows className="btn-icon" />
+            shuffle it
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
