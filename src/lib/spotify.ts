@@ -219,6 +219,8 @@ export async function replacePlaylistItems(token: string, playlistId: string, ur
 
 export interface PlaylistInfo extends Playlist {
   snapshot_id: string;
+  /** HTML-escaped by Spotify (e.g. `&#x27;`), and may hold links as `<a>` tags. */
+  description?: string | null;
 }
 
 export const getPlaylist = (token: string, playlistId: string) => api<PlaylistInfo>(token, "GET", `/playlists/${playlistId}`);

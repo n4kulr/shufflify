@@ -1,5 +1,5 @@
 import { ensureSchedule, getSchedule, getUser, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
-import { LIKED_COVER, shuffledCover } from "./cover";
+import { badgedCover, LIKED_COVER, shuffledCover } from "./cover";
 import { inPlaceMoves, shuffle } from "./shuffle";
 import {
   accessTokenFor,
@@ -11,6 +11,7 @@ import {
   LIKED_NAME,
   moveItem,
   playlistTotal,
+  type PlaylistInfo,
   QuotaExceeded,
   replacePlaylistItems,
   SpotifyError,
@@ -73,10 +74,43 @@ export function shuffledAt(now: Date, tz?: string | null) {
 const description = (seed: string, tz?: string | null) =>
   `truly shuffled by truffle.me.uk · play with shuffle off! · seed: ${seed} · last shuffled: ${shuffledAt(new Date(), tz)}`;
 
+const NOTE_START = "truly shuffled by truffle.me.uk";
+const DESCRIPTION_MAX = 300; // Spotify's limit
+
+/** Spotify hands descriptions back HTML-escaped, with links as <a> tags; this gives the plain text. */
+export function plainDescription(html: string | null | undefined): string {
+  return (html ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * A playlist's own description with Truffle's note after it. An earlier note is replaced, not
+ * repeated, and the owner's text is trimmed if both wouldn't fit.
+ */
+export function withNote(existing: string, note: string): string {
+  const at = existing.indexOf(NOTE_START);
+  const own = (at >= 0 ? existing.slice(0, at) : existing).replace(/[\s·]+$/, "");
+  if (!own) return note;
+  const room = DESCRIPTION_MAX - note.length - 3;
+  const kept = own.length <= room ? own : `${own.slice(0, Math.max(0, room - 1)).trimEnd()}…`;
+  return `${kept} · ${note}`;
+}
+
 /** Best-effort: a cover problem never fails the shuffle itself. */
-async function setCover(token: string, playlistId: string, sourceImage: string | null): Promise<ShuffleResult["cover"]> {
+async function setCover(
+  token: string,
+  playlistId: string,
+  sourceImage: string | null,
+  make: (image: string | null) => Promise<string> = shuffledCover,
+): Promise<ShuffleResult["cover"]> {
   try {
-    await uploadPlaylistCover(token, playlistId, await shuffledCover(sourceImage));
+    await uploadPlaylistCover(token, playlistId, await make(sourceImage));
     console.info("cover set", playlistId);
     return "set";
   } catch (e) {
@@ -224,6 +258,8 @@ export interface InPlaceProgress {
   step: number;
   /** Moves in the whole shuffle (rows − 1). */
   moves: number;
+  /** Once done: whether the playlist's cover got its corner shuffle icon (skipped if it already had one). */
+  cover?: ShuffleResult["cover"];
   total: number;
   snapshot: string;
   seed: string;
@@ -258,7 +294,28 @@ export async function shuffleInPlace(req: InPlaceRequest, budgetMs: number): Pro
     i++;
   } while (i < moves.length && Date.now() - started < budgetMs);
 
-  return { done: i >= moves.length, step: i, moves: moves.length, total, snapshot, seed: req.seed, playlistId: p.id };
+  const done = i >= moves.length;
+  const cover = done ? await markShuffledInPlace(token, req, p) : undefined;
+  return { done, step: i, moves: moves.length, total, snapshot, seed: req.seed, playlistId: p.id, ...(cover && { cover }) };
+}
+
+/**
+ * After an in-place shuffle: Truffle's note goes after the playlist's own description, and the cover
+ * gets a small shuffle icon in its corner. The note doubles as the marker that the icon is already
+ * there, so shuffling again updates the note but never stacks a second icon. Best-effort: neither
+ * can fail the shuffle.
+ */
+async function markShuffledInPlace(token: string, req: InPlaceRequest, p: PlaylistInfo): Promise<ShuffleResult["cover"]> {
+  const existing = plainDescription(p.description);
+  const tz = (await getUser(req.userId))?.tz;
+  try {
+    await updatePlaylistDetails(token, p.id, { description: withNote(existing, description(req.seed, tz)) });
+  } catch (e) {
+    console.warn("in-place description update failed", e);
+  }
+  const image = p.images?.[0]?.url;
+  if (existing.includes(NOTE_START) || !image) return "skipped";
+  return setCover(token, p.id, image, (img) => badgedCover(img!));
 }
 
 /** shuffleInPlace + a history row once it finishes or fails. Never throws. */

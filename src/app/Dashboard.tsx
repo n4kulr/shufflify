@@ -768,6 +768,7 @@ function ConfirmInPlace({ name, onYes, onNo }: { name: string; onYes: () => void
         <p>
           <b>{name}</b> itself gets reordered. Every song keeps its date added, but the order it’s in now is gone for good.
         </p>
+        <p>Its cover gets a small shuffle icon in the corner, and a short note goes after its description.</p>
         <div className="confirm-actions">
           <button type="button" className="btn" onClick={onNo}>
             <Sketch delay={0.15} />

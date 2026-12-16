@@ -17,20 +17,29 @@ const { encrypt } = await import("./crypto");
 const db = await import("./db");
 const { runAndRecord, runInPlaceAndRecord } = await import("./shuffler");
 const { applyMoves, inPlaceMoves, shuffle } = await import("./shuffle");
+const { plainDescription, withNote } = await import("./shuffler");
+const sharp = (await import("sharp")).default;
+const COVER_URL = "https://i.scdn.co/image/srccover";
+const COVER_PNG = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#e8d9b0" } }).png().toBuffer();
 
 const SRC = "srcPlaylist0000000000";
 const N = 237;
 const uris = Array.from({ length: N }, (_, i) => `spotify:track:t${String(i).padStart(21, "0")}`);
 
 /** Minimal fake of the Spotify endpoints Truffle touches. */
-function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: string; uris: string[] }[] } = {}) {
+function fakeSpotify(
+  opts: { localFiles?: number; extra?: { id: string; name: string; uris: string[] }[]; src?: { description?: string; cover?: boolean } } = {},
+) {
   const playlists: Record<string, string[]> = { [SRC]: [...uris] };
-  const mine = [{ id: SRC, name: "Src", owner: { id: "u1" }, collaborative: false, items: { total: N } }];
+  const mine: { id: string; name: string; owner: { id: string }; collaborative: boolean; items: { total: number }; images?: { url: string }[] }[] = [
+    { id: SRC, name: "Src", owner: { id: "u1" }, collaborative: false, items: { total: N }, ...(opts.src?.cover && { images: [{ url: COVER_URL }] }) },
+  ];
   for (const e of opts.extra ?? []) {
     playlists[e.id] = [...e.uris];
     mine.push({ id: e.id, name: e.name, owner: { id: "u1" }, collaborative: false, items: { total: e.uris.length } });
   }
   const details: Record<string, { name?: string; description?: string }> = {};
+  if (opts.src?.description !== undefined) details[SRC] = { description: opts.src.description };
   const calls: string[] = [];
   const created: { id: string; name: string }[] = [];
   const covers: Record<string, string> = {};
@@ -42,6 +51,7 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     const method = init?.method ?? "GET";
+    if (input === COVER_URL) return new Response(new Uint8Array(COVER_PNG), { status: 200 });
     calls.push(`${method} ${url.pathname}`);
     const cover = url.pathname.match(/^\/v1\/playlists\/(\w+)\/images$/);
     if (cover && method === "PUT") {
@@ -65,9 +75,9 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
       if (!items) {
         if (method === "GET") {
           const p = mine.find((x) => x.id === id)!;
-          return json({ ...p, items: { total: playlists[id].length }, snapshot_id: snap(id) });
+          return json({ ...p, ...details[id], items: { total: playlists[id].length }, snapshot_id: snap(id) });
         }
-        details[id] = body; // PUT details
+        details[id] = { ...details[id], ...body }; // PUT details
         return json({});
       }
       if (method === "GET") {
@@ -319,5 +329,53 @@ describe("in-place shuffle", () => {
     const theirs = await runInPlaceAndRecord({ ...req, playlistId: other }, 0);
     expect(!theirs.ok && theirs.error).toMatch(/own/);
     expect(sp.playlists[other]).toEqual(uris.slice(0, 5));
+  });
+
+  it("once done, adds Truffle's note after the playlist's own description and a corner icon to its cover", async () => {
+    const sp = fakeSpotify({ src: { description: "late night stuff &amp; songs i can&#x27;t skip", cover: true } });
+    const r = await runInPlaceAndRecord(req, 60_000);
+    expect(r.ok && r.result.done && r.result.cover).toBe("set");
+    expect(sp.details[SRC].name).toBeUndefined(); // name left alone
+    expect(sp.details[SRC].description).toMatch(/^late night stuff & songs i can't skip · truly shuffled by truffle\.me\.uk · play with shuffle off! · seed: keep · last shuffled: /);
+    expect(Buffer.from(sp.covers[SRC], "base64").subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+
+    // Again: the note is replaced, not repeated, and the cover doesn't get a second icon.
+    delete sp.covers[SRC];
+    const again = await runInPlaceAndRecord({ ...req, seed: "twice" }, 60_000);
+    expect(again.ok && again.result.cover).toBe("skipped");
+    expect(sp.covers[SRC]).toBeUndefined();
+    expect(sp.details[SRC].description).toMatch(/^late night stuff & songs i can't skip · truly shuffled by truffle\.me\.uk · .* seed: twice · /);
+    expect(sp.details[SRC].description!.match(/truffle\.me\.uk/g)).toHaveLength(1);
+  });
+
+  it("a playlist with no description or cover just gets the note", async () => {
+    const sp = fakeSpotify();
+    const r = await runInPlaceAndRecord(req, 60_000);
+    expect(r.ok && r.result.cover).toBe("skipped");
+    expect(sp.details[SRC].description).toMatch(/^truly shuffled by truffle\.me\.uk/);
+    expect(sp.covers[SRC]).toBeUndefined();
+  });
+
+  it("nothing is marked until the last batch", async () => {
+    const sp = fakeSpotify({ src: { description: "mine", cover: true } });
+    const r = await runInPlaceAndRecord(req, 0);
+    expect(r.ok && r.result.done).toBe(false);
+    expect(sp.details[SRC].description).toBe("mine");
+    expect(sp.covers[SRC]).toBeUndefined();
+  });
+});
+
+describe("in-place description", () => {
+  it("reads Spotify's escaped HTML as plain text", () => {
+    expect(plainDescription(`rock &amp; roll &quot;hits&quot; &#x2F; <a href="spotify:playlist:x">more</a> &#39;90s`)).toBe(`rock & roll "hits" / more '90s`);
+    expect(plainDescription(null)).toBe("");
+  });
+
+  it("keeps the whole thing within Spotify's 300 characters, trimming the owner's text", () => {
+    const note = "truly shuffled by truffle.me.uk · seed: x";
+    const out = withNote("a".repeat(400), note);
+    expect(out.length).toBeLessThanOrEqual(300);
+    expect(out.endsWith(` · ${note}`)).toBe(true);
+    expect(out).toContain("…");
   });
 });
