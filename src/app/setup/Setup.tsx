@@ -182,9 +182,12 @@ function dress(w: Window) {
       const base = sheet.href ?? location.href;
       style.textContent = Array.from(sheet.cssRules, (r) => r.cssText)
         .join("\n")
-        .replace(/url\((["']?)([^"')]+)\1\)/g, (m, q: string, u: string) =>
-          /^(data:|blob:|#)/.test(u) ? m : `url(${q}${new URL(u, base).href}${q})`,
-        );
+        // Each url() is matched whole, quotes included, so a url() inside a data: image (the paper
+        // grain's filter="url(%23n)") is never touched: rewriting that one turned the cards black.
+        .replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/g, (m, dq?: string, sq?: string, bare?: string) => {
+          const u = dq ?? sq ?? bare ?? "";
+          return /^(data:|blob:|#|[a-z][a-z0-9+.-]*:)/i.test(u) ? m : `url("${new URL(u, base).href}")`;
+        });
       w.document.head.append(style);
     } catch {
       if (sheet.href) {
