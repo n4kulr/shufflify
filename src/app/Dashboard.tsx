@@ -564,7 +564,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                   <label className="row toggle">
                     <span className="row-text">
                       keep dates added
-                      <small>{inPlace ? "shuffles this playlist itself · can’t be undone" : "shuffle this playlist itself, no copy"}</small>
+                      <small>{inPlace ? "can’t be undone" : "shuffle this playlist itself, no copy"}</small>
                     </span>
                     <input type="checkbox" checked={inPlace} disabled={busy !== null} onChange={(e) => setInPlace(e.target.checked)} />
                     <span className="switch" aria-hidden />
@@ -572,9 +572,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                 )}
 
                 {inPlace ? (
-                  <p className="inplace-note">
-                    Truffle moves the songs around inside <b>{p.name}</b>, so each keeps its date added. It goes one song at a time, so big playlists take a few minutes: keep this tab open.
-                  </p>
+                  <InPlaceNote />
                 ) : !p.copyOf && (
                   <div className="flow" aria-label={`Your playlist stays untouched. The shuffle goes into ${p.schedule?.copyId ? "your copy" : "a new playlist"}, 🔀 ${p.name}.`}>
                     <span className="flow-item">
@@ -699,6 +697,41 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
               : progress && progress.moves > 50
                 ? `shuffling… ${Math.round((100 * progress.step) / progress.moves)}%`
                 : "shuffling…"}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What an in-place shuffle means, in plain words, with the how-it-works behind an ⓘ. */
+function InPlaceNote() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  return (
+    <div className="inplace-note" ref={ref}>
+      <p>
+        Shuffles this playlist itself instead of making a copy. Every song keeps its date added. Big playlists can take a few
+        minutes, so keep this tab open.{" "}
+        <button type="button" className="info-btn" aria-expanded={open} aria-label="How it works" onClick={() => setOpen((v) => !v)}>
+          i
+        </button>
+      </p>
+      {open && (
+        <div className="info-card" role="note">
+          <Sketch />
+          <b>How it works</b>
+          <p>
+            Spotify only lets apps move one song at a time. So instead of making a new playlist, Truffle moves each song to a random
+            new spot in this one. Nothing is deleted or re-added, which is why every song keeps its date added. It’s also why bigger
+            playlists take a while. Once it’s done, the old order can’t be brought back.
           </p>
         </div>
       )}

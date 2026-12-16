@@ -352,8 +352,20 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .toggle input:focus-visible + .switch { outline: 3px solid var(--blue); outline-offset: 3px; }
 .toggle input:disabled + .switch { opacity: 0.6; }
 /* original → copy, so it's obvious the original is left alone */
-.inplace-note { margin: 0; font: 400 12px/1.45 var(--mono); color: var(--muted); }
-.inplace-note b { color: var(--ink); }
+.inplace-note > p { margin: 0; font: 400 12px/1.45 var(--mono); color: var(--muted); }
+.info-btn {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; vertical-align: -3px;
+  border: 1.8px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink);
+  font: italic 700 11px/1 Georgia, serif; cursor: pointer; transition: background 0.15s;
+}
+.info-btn[aria-expanded="true"] { background: var(--yellow); }
+.info-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.info-card {
+  position: relative; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--paper) var(--grain);
+  animation: paste 0.2s var(--pop) both;
+}
+.info-card b { display: block; margin-bottom: 4px; font: 800 14px var(--display); color: var(--ink); }
+.info-card p { margin: 0; font: 400 12px/1.5 var(--mono); color: var(--muted); }
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .flow-item { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .flow-item .cover { width: 40px; height: 40px; flex: none; border-radius: 3px; }
