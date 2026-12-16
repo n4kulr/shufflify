@@ -217,6 +217,24 @@ export async function replacePlaylistItems(token: string, playlistId: string, ur
   }
 }
 
+export interface PlaylistInfo extends Playlist {
+  snapshot_id: string;
+}
+
+export const getPlaylist = (token: string, playlistId: string) => api<PlaylistInfo>(token, "GET", `/playlists/${playlistId}`);
+
+/**
+ * Move one row of a playlist from index `from` to just before index `before`. Unlike replacing the
+ * contents, a move keeps the row's "date added" and "added by", and works for local files too.
+ */
+export const moveItem = (token: string, playlistId: string, from: number, before: number, snapshotId?: string) =>
+  api<{ snapshot_id: string }>(token, "PUT", `/playlists/${playlistId}/items`, {
+    range_start: from,
+    insert_before: before,
+    range_length: 1,
+    ...(snapshotId && { snapshot_id: snapshotId }),
+  });
+
 export const createPlaylist = (token: string, name: string, description: string) =>
   api<{ id: string }>(token, "POST", "/me/playlists", { name, description, public: false });
 

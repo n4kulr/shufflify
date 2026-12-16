@@ -1,13 +1,16 @@
 import { ensureSchedule, getSchedule, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
 import { LIKED_COVER, shuffledCover } from "./cover";
-import { shuffle } from "./shuffle";
+import { inPlaceMoves, shuffle } from "./shuffle";
 import {
   accessTokenFor,
   createPlaylist,
   getMyPlaylists,
+  getPlaylist,
   getPlaylistEntries,
   LIKED_ID,
   LIKED_NAME,
+  moveItem,
+  playlistTotal,
   QuotaExceeded,
   replacePlaylistItems,
   SpotifyError,
@@ -187,6 +190,81 @@ export async function runAndRecord(
     if (e instanceof QuotaExceeded) return { ok: false, error, quota: true };
     await logRun(req.userId, { ...base(req), track_count: 0, status: `error: ${error}` }).catch(() => {});
     if (req.trigger === "daily") await markScheduleRun(req.userId, req.playlistId, Date.now(), req.seed, `error: ${error}`).catch(() => {});
+    return { ok: false, error };
+  }
+}
+
+// ── In place ─────────────────────────────────────────────────────────────
+
+export interface InPlaceRequest {
+  userId: string;
+  playlistId: string;
+  playlistName: string;
+  seed: string;
+  /** How many moves earlier calls already made (0 to start). */
+  step: number;
+  /** When carrying on: the playlist's snapshot and row count after the last call. */
+  snapshot?: string;
+  total?: number;
+}
+
+export interface InPlaceProgress {
+  done: boolean;
+  step: number;
+  /** Moves in the whole shuffle (rows − 1). */
+  moves: number;
+  total: number;
+  snapshot: string;
+  seed: string;
+  playlistId: string;
+}
+
+/**
+ * Shuffle a playlist where it is, by moving its rows (see `inPlaceMoves`), so every row keeps its
+ * "date added". Spotify moves one row per request, so a long playlist takes many calls: this makes
+ * moves until `budgetMs` is used up and reports how far it got, and the caller carries on from there.
+ * If the playlist was changed in between (its snapshot moved on), it stops rather than scramble it.
+ */
+export async function shuffleInPlace(req: InPlaceRequest, budgetMs: number): Promise<InPlaceProgress> {
+  if (req.playlistId === LIKED_ID) throw new ShuffleRefused("Spotify doesn’t let apps reorder Liked Songs.");
+  const started = Date.now();
+  const token = await accessTokenFor(req.userId);
+  const p = await getPlaylist(token, req.playlistId);
+  if (p.owner.id !== req.userId && !p.collaborative)
+    throw new ShuffleRefused("Only playlists you own (or collaborative ones) can be shuffled in place.");
+  const total = playlistTotal(p);
+  if (req.step > 0 && (p.snapshot_id !== req.snapshot || total !== req.total))
+    throw new ShuffleRefused("The playlist changed while it was being shuffled, so Truffle stopped part-way. Shuffle it again to mix it fully.");
+  if (total < 2) throw new ShuffleRefused("This playlist is too short to shuffle.");
+
+  const moves = inPlaceMoves(total, req.seed);
+  let snapshot = p.snapshot_id;
+  let i = req.step;
+  // Always make at least one move, so every call gets somewhere.
+  do {
+    const j = moves[i];
+    if (j !== i) snapshot = (await moveItem(token, p.id, j, i, snapshot)).snapshot_id ?? snapshot;
+    i++;
+  } while (i < moves.length && Date.now() - started < budgetMs);
+
+  return { done: i >= moves.length, step: i, moves: moves.length, total, snapshot, seed: req.seed, playlistId: p.id };
+}
+
+/** shuffleInPlace + a history row once it finishes or fails. Never throws. */
+export async function runInPlaceAndRecord(
+  req: InPlaceRequest,
+  budgetMs: number,
+): Promise<{ ok: true; result: InPlaceProgress } | { ok: false; error: string; quota?: boolean }> {
+  const row = { playlist_id: req.playlistId, playlist_name: req.playlistName, seed: req.seed, trigger: "manual" as const };
+  try {
+    const result = await shuffleInPlace(req, budgetMs);
+    if (result.done) await logRun(req.userId, { ...row, track_count: result.total, status: "ok" });
+    return { ok: true, result };
+  } catch (e) {
+    let error = e instanceof Error ? e.message : String(e);
+    if (req.step > 0 && !(e instanceof ShuffleRefused)) error += " The playlist is partly shuffled; shuffle it again to mix it fully.";
+    if (e instanceof QuotaExceeded) return { ok: false, error, quota: true };
+    await logRun(req.userId, { ...row, track_count: 0, status: `error: ${error}` }).catch(() => {});
     return { ok: false, error };
   }
 }

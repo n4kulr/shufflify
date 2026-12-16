@@ -408,6 +408,10 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   const daily = !!p.schedule?.enabled;
   const every = p.schedule?.intervalHours ?? 24;
   const [picking, setPicking] = useState(false);
+  // Shuffle the playlist itself with moves, keeping every song's "date added". Off each time the panel opens.
+  const canInPlace = !p.liked && p.readable;
+  const [inPlace, setInPlace] = useState(false);
+  const [progress, setProgress] = useState<{ step: number; moves: number } | null>(null);
 
   // Usually already warm from pressing the card; otherwise this starts the fetch.
   useEffect(() => {
@@ -441,33 +445,64 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     };
   }, [close]);
 
+  // Leaving mid-way would stop an in-place shuffle part-way through.
+  useEffect(() => {
+    if (!progress) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [progress]);
+
+  const post = (body: unknown) =>
+    fetch("/api/shuffle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+
   async function shuffleNow() {
+    if (inPlace && !confirm(`Shuffle “${p.name}” itself? Every song keeps its date added, but the current order is gone for good.`)) return;
     setBusy("shuffle");
     setMsg(null);
     setDeck("run");
-    const [res] = await Promise.all([
-      fetch("/api/shuffle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playlistId: p.id, playlistName: p.name }),
-      }).catch(() => null),
-      sleep(MIN_SHUFFLE_MS),
-    ]);
-    const json = res ? await res.json().catch(() => ({})) : {};
-    if (res?.ok) {
+    const started = Date.now();
+    const out = inPlace ? await runInPlace() : await runCopy();
+    const wait = MIN_SHUFFLE_MS - (Date.now() - started);
+    if (wait > 0) await sleep(wait);
+    if (out.ok) {
       setDeck("done"); // square the deck up before revealing the result
       await sleep(650);
     }
     setDeck(null);
+    setProgress(null);
     setBusy(null);
-    if (!res?.ok) return setMsg({ ok: false, text: json.error ?? "Shuffle failed." });
-    setMsg({
+    setMsg(out);
+    if (out.ok) onChanged();
+  }
+
+  async function runCopy() {
+    const res = await post({ playlistId: p.id, playlistName: p.name });
+    const json = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok) return { ok: false, text: json.error ?? "Shuffle failed." };
+    return {
       ok: true,
       text: `${json.trackCount} tracks${json.skipped ? ` · ${json.skipped} unavailable skipped` : ""}`,
       link: openUrl(json.targetPlaylistId),
       note: json.cover === "noscope" ? "noscope" : undefined,
-    });
-    onChanged();
+    };
+  }
+
+  /** Spotify moves one song per request, so the server works in batches and this keeps asking until it's done. */
+  async function runInPlace() {
+    let body: Record<string, unknown> = { playlistId: p.id, playlistName: p.name, mode: "inplace" };
+    setProgress({ step: 0, moves: Math.max(p.total - 1, 1) });
+    for (;;) {
+      const res = await post(body);
+      const json = res ? await res.json().catch(() => ({})) : {};
+      if (!res?.ok) {
+        const partly = body.step ? " The playlist is partly shuffled; shuffle it again to mix it fully." : "";
+        return { ok: false, text: json.error ?? `Shuffle failed.${partly}` };
+      }
+      setProgress({ step: json.step, moves: json.moves });
+      if (json.done) return { ok: true, text: `${json.total} tracks · dates kept`, link: openUrl(json.playlistId) };
+      body = { ...body, seed: json.seed, step: json.step, snapshot: json.snapshot, total: json.total };
+    }
   }
 
   async function setDaily(enabled: boolean, intervalHours?: number) {
@@ -517,7 +552,22 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
               </p>
             ) : (
               <>
-                {!p.copyOf && (
+                {canInPlace && (
+                  <label className="row toggle">
+                    <span className="row-text">
+                      keep dates added
+                      <small>{inPlace ? "shuffles this playlist itself · can’t be undone" : "shuffle this playlist itself, no copy"}</small>
+                    </span>
+                    <input type="checkbox" checked={inPlace} disabled={busy !== null} onChange={(e) => setInPlace(e.target.checked)} />
+                    <span className="switch" aria-hidden />
+                  </label>
+                )}
+
+                {inPlace ? (
+                  <p className="inplace-note">
+                    Truffle moves the songs around inside <b>{p.name}</b>, so each keeps its date added. It goes one song at a time, so big playlists take a few minutes: keep this tab open.
+                  </p>
+                ) : !p.copyOf && (
                   <div className="flow" aria-label={`Your playlist stays untouched. The shuffle goes into ${p.schedule?.copyId ? "your copy" : "a new playlist"}, 🔀 ${p.name}.`}>
                     <span className="flow-item">
                       <Cover p={p} />
@@ -633,7 +683,13 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
       {deck && (
         <div className="deck-overlay" role="status" aria-live="polite">
           <ShuffleDeck covers={deckCovers} done={deck === "done"} />
-          <p>{deck === "done" ? "shuffled ✓" : "shuffling…"}</p>
+          <p>
+            {deck === "done"
+              ? "shuffled ✓"
+              : progress && progress.moves > 50
+                ? `shuffling… ${Math.round((100 * progress.step) / progress.moves)}%`
+                : "shuffling…"}
+          </p>
         </div>
       )}
     </div>

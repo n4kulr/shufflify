@@ -47,6 +47,27 @@ export function shuffle<T>(items: readonly T[], seed: string): T[] {
   return out;
 }
 
+/**
+ * The moves for shuffling n rows in place, where each move takes one row out and puts it back
+ * somewhere else: move `i` takes the row at index `moves[i]` (always ≥ i) and puts it at index `i`.
+ * This is Fisher–Yates done with moves instead of swaps. Each step picks a random row from the
+ * part not yet shuffled, so every order is equally likely.
+ * The list depends only on n and the seed, so a shuffle that stops part-way can carry on later.
+ */
+export function inPlaceMoves(n: number, seed: string): number[] {
+  const next = createRng(`in-place:${seed}`);
+  const moves: number[] = [];
+  for (let i = 0; i < n - 1; i++) moves.push(i + randomBelow(next, n - i));
+  return moves;
+}
+
+/** What `inPlaceMoves` does to a list (for tests and checking). */
+export function applyMoves<T>(items: readonly T[], moves: readonly number[]): T[] {
+  const out = items.slice();
+  moves.forEach((j, i) => out.splice(i, 0, ...out.splice(j, 1)));
+  return out;
+}
+
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes (i/l/1, o/0)
 
 /** A short, human-friendly random seed like "k3f9-x2pq". */

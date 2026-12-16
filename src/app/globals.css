@@ -350,6 +350,8 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .toggle input:focus-visible + .switch { outline: 3px solid var(--blue); outline-offset: 3px; }
 .toggle input:disabled + .switch { opacity: 0.6; }
 /* original → copy, so it's obvious the original is left alone */
+.inplace-note { margin: 0; font: 400 12px/1.45 var(--mono); color: var(--muted); }
+.inplace-note b { color: var(--ink); }
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .flow-item { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .flow-item .cover { width: 40px; height: 40px; flex: none; border-radius: 3px; }

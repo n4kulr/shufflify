@@ -15,8 +15,8 @@ Object.assign(process.env, {
 
 const { encrypt } = await import("./crypto");
 const db = await import("./db");
-const { runAndRecord } = await import("./shuffler");
-const { shuffle } = await import("./shuffle");
+const { runAndRecord, runInPlaceAndRecord } = await import("./shuffler");
+const { applyMoves, inPlaceMoves, shuffle } = await import("./shuffle");
 
 const SRC = "srcPlaylist0000000000";
 const N = 237;
@@ -24,7 +24,7 @@ const uris = Array.from({ length: N }, (_, i) => `spotify:track:t${String(i).pad
 
 /** Minimal fake of the Spotify endpoints Truffle touches. */
 function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: string; uris: string[] }[] } = {}) {
-  const playlists: Record<string, string[]> = { [SRC]: uris };
+  const playlists: Record<string, string[]> = { [SRC]: [...uris] };
   const mine = [{ id: SRC, name: "Src", owner: { id: "u1" }, collaborative: false, items: { total: N } }];
   for (const e of opts.extra ?? []) {
     playlists[e.id] = [...e.uris];
@@ -34,6 +34,8 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
   const calls: string[] = [];
   const created: { id: string; name: string }[] = [];
   const covers: Record<string, string> = {};
+  const snapshots: Record<string, number> = {};
+  const snap = (id: string) => `snap-${id}-${snapshots[id] ?? 0}`;
 
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -61,6 +63,10 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
     if (m) {
       const [, id, items] = m;
       if (!items) {
+        if (method === "GET") {
+          const p = mine.find((x) => x.id === id)!;
+          return json({ ...p, items: { total: playlists[id].length }, snapshot_id: snap(id) });
+        }
         details[id] = body; // PUT details
         return json({});
       }
@@ -75,6 +81,16 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
         const next = offset + limit < playlists[id].length ? `https://api.spotify.com/v1/playlists/${id}/items?offset=${offset + limit}&limit=${limit}` : null;
         return json({ items: rows, next, total: playlists[id].length });
       }
+      if (method === "PUT" && "range_start" in body) {
+        // A move: Spotify keeps the moved row (and its date added), so the fake moves it too.
+        expect(body.range_length).toBe(1);
+        expect(body.snapshot_id).toBe(snap(id));
+        const rows = playlists[id];
+        const [row] = rows.splice(body.range_start, 1);
+        rows.splice(body.insert_before > body.range_start ? body.insert_before - 1 : body.insert_before, 0, row);
+        snapshots[id] = (snapshots[id] ?? 0) + 1;
+        return json({ snapshot_id: snap(id) });
+      }
       expect(body.uris.length).toBeLessThanOrEqual(100);
       if (method === "PUT") playlists[id] = [...body.uris];
       if (method === "POST") playlists[id].push(...body.uris);
@@ -83,7 +99,7 @@ function fakeSpotify(opts: { localFiles?: number; extra?: { id: string; name: st
     throw new Error(`unexpected ${method} ${url}`);
   });
 
-  return { playlists, calls, created, details, covers };
+  return { playlists, calls, created, details, covers, snapshots };
 }
 
 beforeAll(async () => {
@@ -229,5 +245,69 @@ describe("already-shuffled playlists", () => {
     const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "s3", trigger: "manual" });
     expect(r.ok && r.result.cover).toBe("noscope");
     expect(Object.keys(sp.covers)).toEqual([]);
+  });
+});
+
+describe("in-place shuffle", () => {
+  const req = { userId: "u1", playlistId: SRC, playlistName: "Src", seed: "keep", step: 0 };
+
+  it("the moves give every order and are fixed by the seed", () => {
+    expect(inPlaceMoves(5, "a")).toEqual(inPlaceMoves(5, "a"));
+    const seen = new Set<string>();
+    for (let k = 0; k < 2000; k++) seen.add(applyMoves([1, 2, 3, 4], inPlaceMoves(4, `s${k}`)).join(""));
+    expect(seen.size).toBe(24);
+  });
+
+  it("reorders the playlist itself by moving rows, in batches, never replacing them", async () => {
+    const sp = fakeSpotify({ localFiles: 2 });
+    let body: Parameters<typeof runInPlaceAndRecord>[0] = req;
+    let calls = 0;
+    for (;;) {
+      calls++;
+      const r = await runInPlaceAndRecord(body, 0); // no time budget: one move per call
+      if (!r.ok) throw new Error(r.error);
+      if (r.result.done) break;
+      body = { ...body, step: r.result.step, snapshot: r.result.snapshot, total: r.result.total };
+    }
+    expect(calls).toBe(N - 1);
+    expect(sp.playlists[SRC]).toEqual(applyMoves(uris, inPlaceMoves(N, "keep")));
+    expect(sp.playlists[SRC]).not.toEqual(uris);
+    // Only moves: no PUT/POST of uris, so dates added (and local files) survive.
+    expect(sp.calls.filter((c) => c === "POST /v1/playlists/" + SRC + "/items")).toEqual([]);
+    expect(sp.created).toEqual([]);
+    expect((await db.recentRuns("u1"))[0]).toMatchObject({ seed: "keep", track_count: N, status: "ok" });
+  });
+
+  it("finishes in one call when there is time", async () => {
+    const sp = fakeSpotify();
+    const r = await runInPlaceAndRecord(req, 60_000);
+    expect(r.ok && r.result.done).toBe(true);
+    expect(sp.playlists[SRC]).toEqual(applyMoves(uris, inPlaceMoves(N, "keep")));
+  });
+
+  it("stops if the playlist changed between batches", async () => {
+    const sp = fakeSpotify();
+    const first = await runInPlaceAndRecord(req, 0);
+    if (!first.ok) throw new Error(first.error);
+    sp.snapshots[SRC] += 5; // edited in Spotify meanwhile
+    const r = await runInPlaceAndRecord({ ...req, step: first.result.step, snapshot: first.result.snapshot, total: first.result.total }, 0);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/changed while it was being shuffled/);
+  });
+
+  it("refuses Liked Songs and playlists the user can't edit", async () => {
+    const other = "otherPlaylist00000000";
+    const sp = fakeSpotify({ extra: [{ id: other, name: "Theirs", uris: uris.slice(0, 5) }] });
+    const liked = await runInPlaceAndRecord({ ...req, playlistId: "likedsongs" }, 0);
+    expect(!liked.ok && liked.error).toMatch(/Liked Songs/);
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      const res = await realFetch(input, init);
+      if (!input.endsWith(`/playlists/${other}`)) return res;
+      return new Response(JSON.stringify({ ...(await res.json()), owner: { id: "someone" }, collaborative: false }), { status: 200 });
+    });
+    const theirs = await runInPlaceAndRecord({ ...req, playlistId: other }, 0);
+    expect(!theirs.ok && theirs.error).toMatch(/own/);
+    expect(sp.playlists[other]).toEqual(uris.slice(0, 5));
   });
 });
