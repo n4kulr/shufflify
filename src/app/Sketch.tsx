@@ -2,15 +2,38 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+/** When the last outline was told to start drawing, so a batch coming into view draws one after another. */
+let queueEnd = 0;
+const GAP = 0.05; // seconds between outlines entering view together
+
 /**
  * A pen outline that draws itself around its parent, freshly wobbled every time it mounts,
  * so no two are the same. The parent needs `position: relative`; its border-radius is followed.
+ * It waits until it scrolls into view, then draws, after `delay` or after the outline before it.
  * It also sets `--edge` on the parent: a clip path tracing the line's outer edge, so controls
  * that opt in (`clip-path: var(--edge)`) never show fill outside their own wobbly line.
  */
 export default function Sketch({ delay = 0 }: { delay?: number }) {
   const ref = useRef<SVGSVGElement>(null);
   const [shape, setShape] = useState<{ w: number; h: number; d: [string, string | null]; len: number } | null>(null);
+  const [start, setStart] = useState<number | null>(null);
+
+  // Start drawing once on screen. Uses the element's own window, so it also works in the floating guide.
+  useEffect(() => {
+    const svg = ref.current;
+    const win = svg?.ownerDocument.defaultView;
+    if (!svg || !win?.IntersectionObserver) return setStart(delay);
+    const io = new win.IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      const now = performance.now() / 1000;
+      const wait = Math.max(delay, queueEnd - now);
+      queueEnd = now + wait + GAP;
+      setStart(wait);
+    });
+    io.observe(svg.parentElement ?? svg);
+    return () => io.disconnect();
+  }, [delay]);
 
   useEffect(() => {
     const el = ref.current?.parentElement;
@@ -24,13 +47,15 @@ export default function Sketch({ delay = 0 }: { delay?: number }) {
       const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, h / 2, w / 2);
       // Redraws on resize keep the same mounted <path>, so the pen animation doesn't replay.
       const len = perimeter(w, h, r);
-      const main = wobble(len, 1);
+      // Small boxes get a much steadier hand: the same sub-pixel wobble reads as wonky on a short side.
+      const amp = Math.min(1, Math.max(0.25, Math.min(w, h) / 160));
+      const main = wobble(len, amp);
       el.style.setProperty("--edge", `path("${outline(w, h, r, main, EDGE)}")`);
       // Big cards get a faint second pass, like going over a line once; small controls just one clean stroke.
-      setShape({ w, h, d: [outline(w, h, r, main), len > 700 ? outline(w, h, r, wobble(len, 1.2)) : null], len });
+      setShape({ w, h, d: [outline(w, h, r, main), len > 700 ? outline(w, h, r, wobble(len, 1.2 * amp)) : null], len });
     };
     draw();
-    const ro = new ResizeObserver(draw);
+    const ro = new (el.ownerDocument.defaultView?.ResizeObserver ?? ResizeObserver)(draw);
     ro.observe(el);
     return () => {
       ro.disconnect();
@@ -42,10 +67,10 @@ export default function Sketch({ delay = 0 }: { delay?: number }) {
   return (
     <svg
       ref={ref}
-      className="sketch"
+      className={`sketch${start === null ? "" : " on"}`}
       width={shape?.w ?? 0}
       height={shape?.h ?? 0}
-      style={{ "--dur": `${dur}s`, "--delay": `${delay}s` } as CSSProperties}
+      style={{ "--dur": `${dur}s`, "--delay": `${start ?? delay}s` } as CSSProperties}
       aria-hidden
     >
       {shape && (
@@ -102,7 +127,7 @@ function along(w: number, h: number, r: number, s: number): [number, number, num
   return corner(x0 + ri, y0 + ri, Math.PI, s);
 }
 
-type Wobble = { waves: { k: number; a: number; p: number }[]; start: number; over: number; drift: number };
+type Wobble = { waves: { k: number; a: number; p: number }[]; start: number };
 
 /** The random part of a line, kept separate so the clip path can trace exactly the same wobble. */
 function wobble(P: number, amp: number): Wobble {
@@ -112,39 +137,49 @@ function wobble(P: number, amp: number): Wobble {
       { k: 1 + Math.floor(rand() * 2), a: (0.45 + rand() * 0.25) * amp, p: rand() * 6.28 },
       { k: 3 + Math.floor(rand() * 2), a: (0.15 + rand() * 0.15) * amp, p: rand() * 6.28 },
     ],
-    start: (rand() * 0.06 - 0.03) * P, // around the top-left corner
-    over: 5 + rand() * 5,
-    // No drift: the waves repeat exactly once per lap, so the overlap retraces the start and the loop
-    // closes without a notch (a drifting end left a visible step where line and clip met).
-    drift: 0,
+    start: (rand() * 0.04 - 0.02) * P, // around the top-left corner, like a pen would
   };
 }
 
 /**
  * One hand-drawn loop. Kept calm on purpose: the line breathes by well under a pixel (two slow
- * waves), starts near the top-left like a pen would, and closes with a short, tidy overlap.
- * Points are joined with quadratic curves through their midpoints, so there are no kinks.
- * With `grow`, it's instead the closed region out to `grow` px beyond the line's centre.
+ * waves that repeat exactly once per lap), and starts near the top-left like a pen would.
+ * Straight sides are sampled sparsely, corners densely, so corners stay truly round. Points are
+ * joined with quadratic curves through their midpoints and the loop is closed, so there are no
+ * kinks and no seam where it ends. With `grow`, it's the region out to `grow` px beyond the line.
  */
-function outline(w: number, h: number, r: number, wb: Wobble, grow?: number) {
+function outline(w: number, h: number, r: number, wb: Wobble, grow = 0) {
   const P = perimeter(w, h, r);
-  const end = grow === undefined ? P + wb.over : P;
-  const step = Math.max(6, Math.min(12, P / 90));
-  const pts: [number, number][] = [];
-  for (let s = 0; s <= end; s += step) {
-    const t = (wb.start + s) / P;
-    let off = wb.waves.reduce((sum, v) => sum + v.a * Math.sin(t * v.k * 2 * Math.PI + v.p), 0);
-    off += (wb.drift * s) / (P + wb.over) + (grow ?? 0);
-    const [x, y, nx, ny] = along(w, h, r, wb.start + s);
-    pts.push([x + nx * off, y + ny * off]);
+  const ri = Math.max(r - INSET, 0);
+  const ew = w - 2 * INSET - 2 * ri;
+  const eh = h - 2 * INSET - 2 * ri;
+  const q = (Math.PI * ri) / 2;
+  const sideStep = Math.max(6, Math.min(12, P / 90));
+  // Positions along the loop: each piece split evenly, corners into ~2px steps.
+  const at: number[] = [];
+  let s0 = 0;
+  for (const [len, corner] of [[ew, 0], [q, 1], [eh, 0], [q, 1], [ew, 0], [q, 1], [eh, 0], [q, 1]] as const) {
+    if (len <= 0) continue;
+    const n = corner ? Math.max(4, Math.ceil(len / 2)) : Math.max(1, Math.ceil(len / sideStep));
+    for (let k = 0; k < n; k++) at.push(s0 + (len * k) / n);
+    s0 += len;
   }
-  const f = (n: number) => n.toFixed(1);
-  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [x, y] = pts[i];
-    const [nx, ny] = pts[i + 1];
-    d += `Q${f(x)} ${f(y)} ${f((x + nx) / 2)} ${f((y + ny) / 2)}`;
-  }
-  const last = pts[pts.length - 1];
-  return `${d}L${f(last[0])} ${f(last[1])}${grow === undefined ? "" : "Z"}`;
+  // Begin where the pen starts.
+  const from = (((wb.start % P) + P) % P);
+  let first = at.findIndex((v) => v >= from);
+  if (first < 0) first = 0;
+  const order = [...at.slice(first), ...at.slice(0, first)];
+
+  const pts = order.map((sv): [number, number] => {
+    const t = sv / P;
+    const off = wb.waves.reduce((sum, v) => sum + v.a * Math.sin(t * v.k * 2 * Math.PI + v.p), 0) + grow;
+    const [x, y, nx, ny] = along(w, h, r, sv);
+    return [x + nx * off, y + ny * off];
+  });
+  const f = (n: number) => n.toFixed(2);
+  const mid = (a: [number, number], b: [number, number]) => `${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)}`;
+  const n = pts.length;
+  let d = `M${mid(pts[n - 1], pts[0])}`;
+  for (let i = 0; i < n; i++) d += `Q${f(pts[i][0])} ${f(pts[i][1])} ${mid(pts[i], pts[(i + 1) % n])}`;
+  return `${d}Z`;
 }

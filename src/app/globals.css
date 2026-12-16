@@ -70,6 +70,8 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
   stroke-dasharray: 1; stroke-dashoffset: 1;
   animation: pen var(--dur) cubic-bezier(0.65, 0, 0.35, 1) var(--delay) forwards;
 }
+/* waits, undrawn, until it scrolls into view (Sketch adds .on) */
+.sketch:not(.on) path { animation-play-state: paused; }
 .sketch .pass2 { stroke-width: 1; opacity: 0.22; animation-delay: calc(var(--delay) + var(--dur) * 0.85); }
 @keyframes pen { to { stroke-dashoffset: 0; } }
 @property --edge { syntax: "*"; inherits: false; } /* each control gets its own outline, never its parent's */

@@ -177,10 +177,14 @@ function dress(w: Window) {
   for (const sheet of Array.from(document.styleSheets)) {
     try {
       const style = w.document.createElement("style");
-      // The floating window has no URL of its own, so root-relative font/image URLs must be made absolute.
+      // The floating window has no URL of its own, so every url() must be made absolute. Next's font
+      // files are linked relative to their stylesheet ("../media/x.woff2"), so resolve against that.
+      const base = sheet.href ?? location.href;
       style.textContent = Array.from(sheet.cssRules, (r) => r.cssText)
         .join("\n")
-        .replace(/url\((["']?)\//g, `url($1${location.origin}/`);
+        .replace(/url\((["']?)([^"')]+)\1\)/g, (m, q: string, u: string) =>
+          /^(data:|blob:|#)/.test(u) ? m : `url(${q}${new URL(u, base).href}${q})`,
+        );
       w.document.head.append(style);
     } catch {
       if (sheet.href) {
