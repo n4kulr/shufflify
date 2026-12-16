@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSessionUserId } from "@/lib/session";
+import { clearSession, getSessionUser } from "@/lib/session";
 import { newSeed } from "@/lib/shuffle";
 import { runAndRecord, runInPlaceAndRecord } from "@/lib/shuffler";
 
@@ -8,8 +8,13 @@ export const maxDuration = 60;
 const IN_PLACE_BUDGET_MS = 25_000;
 
 export async function POST(req: NextRequest) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+  // A valid cookie isn't enough: the account may be gone (e.g. "delete my data" in another tab).
+  const user = await getSessionUser();
+  if (!user) {
+    await clearSession();
+    return NextResponse.json({ error: "Your session ended. Log in again." }, { status: 401 });
+  }
+  const userId = user.id;
 
   const body = await req.json().catch(() => null);
   const playlistId = typeof body?.playlistId === "string" ? body.playlistId : "";

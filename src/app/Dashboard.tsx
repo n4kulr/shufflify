@@ -454,8 +454,15 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     return () => window.removeEventListener("beforeunload", warn);
   }, [progress]);
 
-  const post = (body: unknown) =>
-    fetch("/api/shuffle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const post = async (body: unknown) => {
+    const res = await fetch("/api/shuffle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    // Logged out (or the account is gone): back to the front page to log in, like loading the library does.
+    if (res?.status === 401) {
+      const json = await res.json().catch(() => ({}));
+      window.location.href = `/?error=${encodeURIComponent(json.error ?? "Please log in again.")}`;
+    }
+    return res;
+  };
 
   async function shuffleNow() {
     setConfirming(false);
