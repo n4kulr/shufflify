@@ -148,6 +148,21 @@ describe("runAndRecord", () => {
     expect((await db.recentRuns("u1")).map((r) => r.seed)).toEqual(["zzzz-zzzz", "abcd-efgh"]);
   });
 
+  it("reports how far it has got, only ever forwards, and nothing listening can break it", async () => {
+    fakeSpotify();
+    const seen: number[] = [];
+    const req = { userId: "u1", playlistId: SRC, playlistName: "Src", seed: "p", trigger: "manual" as const };
+    await runAndRecord({ ...req, onProgress: (f) => seen.push(f) });
+    expect(seen).toHaveLength(6); // 237 songs: three pages read, three written
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen[5]).toBeCloseTo(0.92);
+
+    const sp = fakeSpotify();
+    const r = await runAndRecord({ ...req, onProgress: () => { throw new Error("tab closed"); } });
+    expect(r.ok && sp.playlists[r.result.targetPlaylistId]).toEqual(shuffle(uris, "p"));
+  });
+
   it("skips local files in the copy and leaves the original alone", async () => {
     const sp = fakeSpotify({ localFiles: 3 });
     const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "s", trigger: "manual" });
@@ -300,8 +315,11 @@ describe("in-place shuffle", () => {
 
   it("finishes in one call when there is time", async () => {
     const sp = fakeSpotify();
-    const r = await runInPlaceAndRecord(req, 60_000);
+    const seen: number[] = [];
+    const r = await runInPlaceAndRecord({ ...req, onProgress: (f) => seen.push(f) }, 60_000);
     expect(r.ok && r.result.done).toBe(true);
+    expect(seen).toHaveLength(N - 1); // one per move
+    expect(seen.at(-1)).toBe(1);
     expect(sp.playlists[SRC]).toEqual(applyMoves(uris, inPlaceMoves(N, "keep")));
   });
 

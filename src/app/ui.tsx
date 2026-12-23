@@ -50,7 +50,6 @@ export function ShuffleArrows({ className = "" }: { className?: string }) {
   );
 }
 
-/** Lowercase "truffle" (true shuffle) where the "ff" is a green shuffle-arrows sticker. */
 /** "tru⤨le". `tag` hangs small under "le", starting right where the arrows end. */
 export function Wordmark({ size = "sm", tag }: { size?: "sm" | "lg"; tag?: string }) {
   const arrows = (
@@ -87,12 +86,17 @@ export function Paperclip({ className = "", style }: Doodle) {
   );
 }
 
-/** Two little staples. */
-export function Staples({ className = "", style }: Doodle) {
+/** A record with a coloured label. */
+export function Disc({ label }: { label: string }) {
   return (
-    <svg viewBox="0 0 40 12" className={`asset staples ${className}`} style={style} fill="none" stroke="#9a9a9a" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-      <path d="M2 8V4h14v4" transform="rotate(-6 9 6)" />
-      <path d="M24 8V4h14v4" transform="rotate(4 31 6)" />
+    <svg viewBox="-50 -50 100 100" aria-hidden>
+      <circle r="48" fill="var(--on-mat)" />
+      <circle r="44.5" fill="var(--ink)" />
+      <circle r="36" fill="none" stroke="#3b3b3b" strokeWidth="1.6" />
+      <circle r="29" fill="none" stroke="#3b3b3b" strokeWidth="1.6" />
+      <path d="M-34-12a36 36 0 0 1 22-22" fill="none" stroke="#5a5a5a" strokeWidth="2.4" strokeLinecap="round" />
+      <circle r="17" fill={label} />
+      <circle r="3.2" fill="var(--ink)" />
     </svg>
   );
 }
@@ -124,6 +128,11 @@ export function InkFilters() {
         <feComposite in="SourceGraphic" in2="holes" operator="in" result="waxy" />
         <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="4" result="wob" />
         <feDisplacementMap in="waxy" in2="wob" scale="4" />
+      </filter>
+      <filter id="stampink" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="grain" />
+        <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1.45" result="holes" />
+        <feComposite in="SourceGraphic" in2="holes" operator="in" />
       </filter>
     </svg>
   );

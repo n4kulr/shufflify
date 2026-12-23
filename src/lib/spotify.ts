@@ -149,12 +149,16 @@ interface Page<T> {
   total: number;
 }
 
-async function paginate<T>(token: string, firstPath: string): Promise<T[]> {
+/** Told how much of a long read or write is done: `done` of `total` rows. */
+export type OnRows = (done: number, total: number) => void;
+
+async function paginate<T>(token: string, firstPath: string, onRows?: OnRows): Promise<T[]> {
   const out: T[] = [];
   let next: string | null = firstPath;
   while (next) {
     const page: Page<T> = await api<Page<T>>(token, "GET", next);
     out.push(...page.items);
+    onRows?.(out.length, page.total);
     next = page.next;
   }
   return out;
@@ -191,18 +195,18 @@ export interface PlaylistEntry {
 export const likedTotal = async (token: string) => (await api<{ total: number }>(token, "GET", "/me/tracks?limit=1")).total;
 
 /** Every row of a playlist (or Liked Songs, newest first) in its current order. */
-export async function getPlaylistEntries(token: string, playlistId: string): Promise<PlaylistEntry[]> {
+export async function getPlaylistEntries(token: string, playlistId: string, onRows?: OnRows): Promise<PlaylistEntry[]> {
   if (playlistId === LIKED_ID) {
     // Saved tracks still use `track` (the Feb 2026 `item` rename only touched playlist rows).
     type Liked = { track?: { uri?: string; is_local?: boolean } | null };
-    const rows = await paginate<Liked>(token, "/me/tracks?limit=50");
+    const rows = await paginate<Liked>(token, "/me/tracks?limit=50", onRows);
     return rows.map((r) => ({ uri: r.track?.uri ?? null, isLocal: Boolean(r.track?.is_local) }));
   }
   type Obj = { uri?: string; is_local?: boolean } | null;
   // Feb 2026: the row's object moved from `track` to `item` (`track` is deprecated and may be a boolean).
   // `item` is null for removed/unavailable content.
   type Row = { is_local?: boolean; item?: Obj; track?: Obj | boolean };
-  const rows = await paginate<Row>(token, `/playlists/${playlistId}/items?limit=100&additional_types=track,episode`);
+  const rows = await paginate<Row>(token, `/playlists/${playlistId}/items?limit=100&additional_types=track,episode`, onRows);
   return rows.map((r) => {
     const obj = r.item ?? (typeof r.track === "object" ? r.track : null);
     return { uri: obj?.uri ?? null, isLocal: Boolean(r.is_local || obj?.is_local) };
@@ -210,10 +214,12 @@ export async function getPlaylistEntries(token: string, playlistId: string): Pro
 }
 
 /** Overwrite a playlist's contents with `uris`, in order (100 per request). */
-export async function replacePlaylistItems(token: string, playlistId: string, uris: string[]) {
+export async function replacePlaylistItems(token: string, playlistId: string, uris: string[], onRows?: OnRows) {
   await api(token, "PUT", `/playlists/${playlistId}/items`, { uris: uris.slice(0, 100) });
+  onRows?.(Math.min(100, uris.length), uris.length);
   for (let i = 100; i < uris.length; i += 100) {
     await api(token, "POST", `/playlists/${playlistId}/items`, { uris: uris.slice(i, i + 100) });
+    onRows?.(Math.min(i + 100, uris.length), uris.length);
   }
 }
 
@@ -257,21 +263,26 @@ export async function uploadPlaylistCover(token: string, playlistId: string, jpe
   }
 }
 
-/** Up to `max` distinct album/episode cover URLs (about 300px) from the first 50 rows of a playlist. */
-export async function getTrackCovers(token: string, playlistId: string, max = 8): Promise<string[]> {
+export interface Song {
+  name: string;
+  image: string;
+}
+
+/** Up to `max` songs with distinct covers (about 300px) from the first 50 rows of a playlist. */
+export async function getSongs(token: string, playlistId: string, max = 7): Promise<Song[]> {
   type Img = { url: string; width?: number | null };
-  type Obj = { album?: { images?: Img[] }; images?: Img[] } | null;
+  type Obj = { name?: string; album?: { images?: Img[] }; images?: Img[] } | null;
   type Row = { item?: Obj; track?: Obj | boolean };
   const path = playlistId === LIKED_ID ? "/me/tracks?limit=50" : `/playlists/${playlistId}/items?limit=50&additional_types=track,episode`;
   const page = await api<{ items: Row[] }>(token, "GET", path);
-  const urls = new Set<string>();
+  const songs = new Map<string, Song>();
   for (const r of page.items ?? []) {
     const obj = r.item ?? (typeof r.track === "object" ? r.track : null);
     const imgs = obj?.album?.images ?? obj?.images ?? [];
     // Largest first; take the first that's ~300px or smaller, else the smallest there is.
     const pick = imgs.find((i) => (i.width ?? 0) <= 320) ?? imgs[imgs.length - 1];
-    if (pick?.url) urls.add(pick.url);
-    if (urls.size >= max) break;
+    if (pick?.url && !songs.has(pick.url)) songs.set(pick.url, { name: obj?.name ?? "", image: pick.url });
+    if (songs.size >= max) break;
   }
-  return [...urls];
+  return [...songs.values()];
 }

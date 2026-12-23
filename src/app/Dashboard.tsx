@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import ShuffleDeck from "./ShuffleDeck";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import Hand, { type HandControls, type Song } from "./Hand";
 import Sketch from "./Sketch";
 import { everyText } from "@/lib/interval";
-import { Note, Paperclip, ShuffleArrows, Wordmark } from "./ui";
+import { loadSound, setSound, tone } from "./sound";
+import { Disc, Note, Paperclip, ShuffleArrows, Wordmark } from "./ui";
 
 interface PlaylistView {
   id: string;
@@ -32,24 +33,13 @@ interface PlaylistView {
   };
 }
 
-interface RunView {
-  id: number;
-  playlist_id: string;
-  playlist_name: string;
-  seed: string;
-  trigger: "manual" | "daily";
-  track_count: number;
-  status: string;
-  ran_at: number;
-}
-
 interface Data {
   user: { id: string; name: string; reconnectBy: number; missingScopes: boolean };
   playlists: PlaylistView[];
-  runs: RunView[];
 }
 
-type View = "grid" | "list";
+type View = "grid" | "list" | "crate";
+const VIEWS: View[] = ["grid", "list", "crate"];
 
 /** Automatic reshuffle intervals, in hours. */
 const PRESETS = [1, 3, 6, 12, 24, 72, 168, 336, 720];
@@ -73,9 +63,18 @@ const VIEW_KEY = "shufflify:view";
 const SHELF_KEY = "truffle:shuffled-count";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const DECK_FILL = ["#ff6fb5", "#f4e842", "#c9a7ff", "#4d8bff", "#1ed760"];
 /** Long enough to feel the shuffle happen, even when Spotify answers instantly. */
-const MIN_SHUFFLE_MS = 1900;
+const MIN_SHUFFLE_MS = 2100;
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A playlist's own colour, for its spine in the crate and its record's label. Always the same one. */
+const SPINES = ["#ff6fb5", "#4d8bff", "#f4e842", "#f3efe2", "#c9a27a", "#c9a7ff", "#ff7a5c"];
+function spine(p: PlaylistView) {
+  if (p.liked) return "#1ed760";
+  let h = 0;
+  for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return SPINES[h % SPINES.length];
+}
 
 export default function Dashboard() {
   const [data, setData] = useState<Data | null>(null);
@@ -83,12 +82,13 @@ export default function Dashboard() {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [view, setView] = useState<View>("grid");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ id: string; from: DOMRect } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(VIEW_KEY);
-      if (saved === "grid" || saved === "list") setView(saved);
+      const saved = localStorage.getItem(VIEW_KEY) as View;
+      if (VIEWS.includes(saved)) setView(saved);
     } catch {}
   }, []);
 
@@ -140,16 +140,21 @@ export default function Dashboard() {
   const shuffledAlready = visible.filter((p) => p.copyOf);
   const originals = visible.filter((p) => !p.copyOf);
   const hiddenCount = data ? data.playlists.filter((p) => !p.readable).length : 0;
-  const selected = data?.playlists.find((p) => p.id === selectedId) ?? null;
+  const open = selected && data?.playlists.find((p) => p.id === selected.id);
+  const pick = (id: string, from: DOMRect) => {
+    tone(294, 0.2);
+    setSelected({ id, from });
+  };
+  const appRef = useRef<HTMLDivElement>(null);
+  useSlide(appRef, view, visible);
 
   async function deleteAccount() {
-    if (!confirm("Delete your Truffle data (token, schedules, history)? Playlists already in your Spotify stay.")) return;
     await fetch("/api/account", { method: "DELETE" });
     window.location.href = "/";
   }
 
   return (
-    <div className="app">
+    <div className="app" ref={appRef}>
       <header className="topbar">
         <a href="/" className="home" aria-label="truffle home">
           <Wordmark />
@@ -163,6 +168,7 @@ export default function Dashboard() {
           <input type="search" placeholder="find a playlist…" aria-label="Search playlists" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <ViewToggle view={view} onChange={changeView} />
+        <SoundToggle />
       </header>
 
       <div className="page-head">
@@ -210,14 +216,14 @@ export default function Dashboard() {
               <h2>
                 <span className="check">✓</span> shuffled already
               </h2>
-              <PlaylistList items={shuffledAlready} view={view} onPick={setSelectedId} />
+              <PlaylistList items={shuffledAlready} view={view} onPick={pick} />
             </section>
           )}
 
           {originals.length > 0 && (
             <section className="shelf">
               {shuffledAlready.length > 0 && <h2>originals</h2>}
-              <PlaylistList items={originals} view={view} onPick={setSelectedId} />
+              <PlaylistList items={originals} view={view} onPick={pick} />
             </section>
           )}
 
@@ -226,8 +232,6 @@ export default function Dashboard() {
               {showAll ? "hide" : "show"} {hiddenCount} followed playlist{hiddenCount === 1 ? "" : "s"} (can’t shuffle those)
             </button>
           )}
-
-          <History runs={data.runs} playlists={data.playlists} />
         </>
       )}
 
@@ -236,7 +240,7 @@ export default function Dashboard() {
         <form action="/api/auth/logout" method="post">
           <button type="submit" className="link">log out</button>
         </form>
-        <button className="link danger" onClick={deleteAccount}>
+        <button className="link danger" onClick={() => setDeleting(true)}>
           delete my data
         </button>
         <span className="spacer" />
@@ -245,7 +249,13 @@ export default function Dashboard() {
         </span>
       </footer>
 
-      {selected && <Panel key={selected.id} p={selected} onClose={() => setSelectedId(null)} onChanged={load} />}
+      {open && <Panel key={open.id} p={open} from={selected.from} onClose={() => setSelected(null)} onChanged={load} />}
+
+      {deleting && (
+        <Confirm title="delete my data?" yes="delete" onYes={deleteAccount} onNo={() => setDeleting(false)}>
+          <p>Token, schedules, history. Playlists already in your Spotify stay.</p>
+        </Confirm>
+      )}
     </div>
   );
 }
@@ -289,65 +299,133 @@ function Placeholders({ view, shuffled }: { view: View; shuffled: number }) {
   );
 }
 
-// Song covers for the shuffle animation, fetched once per playlist and kept for the session.
+// Songs for the hand of cards, fetched once per playlist and kept for the session.
 // Warmed when a card is pressed or hovered, so they're decoded before the panel even opens.
-const coverCache = new Map<string, Promise<string[]>>();
-function warmCovers(p: PlaylistView): Promise<string[]> {
+const songCache = new Map<string, Promise<Song[]>>();
+function warmSongs(p: PlaylistView): Promise<Song[]> {
   if (!p.readable) return Promise.resolve([]);
-  let hit = coverCache.get(p.id);
+  let hit = songCache.get(p.id);
   if (!hit) {
     hit = fetch(`/api/playlists/${p.id}/covers`)
-      .then((r) => (r.ok ? r.json() : { covers: [] }))
-      .then((j: { covers?: string[] }) => {
-        const urls = (j.covers ?? []).slice(0, 6);
-        urls.forEach((u) => {
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((j: { songs?: Song[] }) => {
+        const songs = j.songs ?? [];
+        songs.forEach(({ image }) => {
           const img = new Image();
-          img.src = u;
+          img.src = image;
           img.decode?.().catch(() => {});
         });
-        return urls;
+        return songs;
       })
       .catch(() => {
-        coverCache.delete(p.id); // let a later open retry
+        songCache.delete(p.id); // let a later open retry
         return [];
       });
-    coverCache.set(p.id, hit);
+    songCache.set(p.id, hit);
   }
   return hit;
 }
 
-function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: View; onPick: (id: string) => void }) {
+/** When the layout or the search changes, cards slide from where they were to where they are now. */
+function useSlide(root: RefObject<HTMLElement | null>, view: View, items: PlaylistView[]) {
+  const was = useRef(new Map<string, { x: number; y: number }>());
+  useLayoutEffect(() => {
+    const now = new Map<string, { x: number; y: number }>();
+    root.current?.querySelectorAll<HTMLElement>("li[data-id]").forEach((li) => {
+      const b = li.getBoundingClientRect();
+      const at = { x: b.left, y: b.top + window.scrollY };
+      now.set(li.dataset.id!, at);
+      const old = was.current.get(li.dataset.id!);
+      if (!old || view === "crate" || calm() || b.top > window.innerHeight * 1.5 || b.bottom < -300) return;
+      const x = old.x - at.x;
+      const y = old.y - at.y;
+      if (Math.abs(x) + Math.abs(y) > 2)
+        li.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
+    });
+    was.current = now;
+  }, [root, view, items]);
+}
+
+/** Records per crate: few enough that every spine stays wide enough to read and hit. */
+const CRATE = 10;
+
+/** The card under the mouse leans towards it, with a soft shine. */
+function lean(e: ReactPointerEvent<HTMLElement>) {
+  const li = e.pointerType === "mouse" && (e.target as Element).closest<HTMLElement>("li");
+  if (!li) return;
+  const b = li.getBoundingClientRect();
+  const x = (e.clientX - b.left) / b.width;
+  const y = (e.clientY - b.top) / b.height;
+  li.style.setProperty("--mx", `${x * 100}%`);
+  li.style.setProperty("--my", `${y * 100}%`);
+  li.style.setProperty("--ry", `${(x - 0.5) * 10}deg`);
+  li.style.setProperty("--rx", `${(0.5 - y) * 8}deg`);
+}
+
+function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: View; onPick: (id: string, from: DOMRect) => void }) {
+  const card = (p: PlaylistView, i: number) => (
+    <li key={p.id} data-id={p.id} style={{ "--spine": spine(p) } as CSSProperties}>
+      <button
+        className={`tile${p.readable ? "" : " locked"}`}
+        onPointerEnter={() => warmSongs(p)}
+        onPointerDown={() => warmSongs(p)}
+        onFocus={() => warmSongs(p)}
+        onClick={(e) => onPick(p.id, e.currentTarget.getBoundingClientRect())}
+      >
+        <Sketch delay={0.1 + Math.min(i, 24) * 0.025} />
+        <Cover p={p} />
+        <span className="tile-text">
+          <span className="tile-name">{view === "crate" ? p.name.replace(/^🔀 /, "") : p.name}</span>
+          <span className="tile-meta">
+            {p.total} tracks{!p.owned && ` · ${p.owner}`}
+          </span>
+        </span>
+        {p.schedule?.enabled && <span className="stamp-badge">{everyBadge(p.schedule.intervalHours)}</span>}
+        {p.needsReconnect ? (
+          <span className="stamp-badge">reconnect</span>
+        ) : (
+          !p.readable && <span className="stamp-badge red">locked</span>
+        )}
+      </button>
+    </li>
+  );
+  if (view !== "crate")
+    return (
+      <ul className={`playlists ${view}`} key={view} onPointerMove={view === "grid" ? lean : undefined}>
+        {items.map(card)}
+      </ul>
+    );
+  const crates = Array.from({ length: Math.ceil(items.length / CRATE) }, (_, i) => items.slice(i * CRATE, (i + 1) * CRATE));
+  return crates.map((crate, i) => (
+    <div className="crate-box" key={i}>
+      <ul className="playlists crate">{crate.map(card)}</ul>
+      <div className="rail">
+        <Sketch />
+      </div>
+    </div>
+  ));
+}
+
+/** Shuffle noises, for whoever wants them. */
+function SoundToggle() {
+  const [on, setOn] = useState(false);
+  useEffect(() => setOn(loadSound()), []);
   return (
-    <ul className={`playlists ${view}`} key={view}>
-      {items.map((p, i) => {
-        return (
-          <li key={p.id} style={{ "--i": Math.min(i, 24) } as CSSProperties}>
-            <button
-              className={`tile${p.readable ? "" : " locked"}`}
-              onPointerEnter={() => warmCovers(p)}
-              onPointerDown={() => warmCovers(p)}
-              onFocus={() => warmCovers(p)}
-              onClick={() => onPick(p.id)}
-            >
-              <Sketch delay={0.15 + Math.min(i, 24) * 0.035} />
-              <Cover p={p} />
-              <span className="tile-text">
-                <span className="tile-name">{p.name}</span>
-                <span className="tile-meta">
-                  {p.total} tracks{!p.owned && ` · ${p.owner}`}
-                </span>
-              </span>
-              {p.schedule?.enabled && <span className="stamp-badge">{everyBadge(p.schedule.intervalHours)}</span>}
-              {p.needsReconnect ? (
-                <span className="stamp-badge">reconnect</span>
-              ) : (
-                !p.readable && <span className="stamp-badge red">locked</span>
-              )}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <button
+      className="sound"
+      aria-label="Sound"
+      aria-pressed={on}
+      onClick={() => {
+        setSound(!on);
+        setOn(!on);
+      }}
+    >
+      <Sketch delay={0.25} />
+      <svg viewBox="0 0 20 20" aria-hidden>
+        <path d="M3 8v4h3l4 3.5v-11L6 8z" fill="currentColor" />
+        <path d={on ? "M13 7.5c1.2 1.5 1.2 3.500 0 5M15.500 5.500c2.300 2.700 2.300 6.300 0 9" : "M13.500 8l4 4M17.500 8l-4 4"} />
+      </svg>
+    </button>
   );
 }
 
@@ -355,7 +433,7 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
   return (
     <div className="seg" role="radiogroup" aria-label="Layout">
       <Sketch delay={0.2} />
-      <button role="radio" aria-checked={view === "grid"} title="Grid" onClick={() => onChange("grid")}>
+      <button role="radio" aria-checked={view === "grid"} aria-label="Grid" onClick={() => onChange("grid")}>
         <svg viewBox="0 0 16 16" aria-hidden>
           <rect x="1.5" y="1.5" width="5" height="5" rx="1" />
           <rect x="9.5" y="1.5" width="5" height="5" rx="1" />
@@ -363,12 +441,19 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
           <rect x="9.5" y="9.5" width="5" height="5" rx="1" />
         </svg>
       </button>
-      <button role="radio" aria-checked={view === "list"} title="List" onClick={() => onChange("list")}>
+      <button role="radio" aria-checked={view === "list"} aria-label="List" onClick={() => onChange("list")}>
         <svg viewBox="0 0 16 16" aria-hidden>
           <path d="M5.5 3.5h9M5.5 8h9M5.5 12.5h9" />
           <circle cx="2" cy="3.5" r="1" />
           <circle cx="2" cy="8" r="1" />
           <circle cx="2" cy="12.5" r="1" />
+        </svg>
+      </button>
+      <button role="radio" aria-checked={view === "crate"} aria-label="Crate" onClick={() => onChange("crate")}>
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <rect x="1" y="2.5" width="2.6" height="11" rx="0.5" />
+          <rect x="5.2" y="2.5" width="2.6" height="11" rx="0.5" />
+          <path d="M10.8 3.3l2.7 9.6" strokeWidth="3.2" />
         </svg>
       </button>
     </div>
@@ -393,12 +478,81 @@ function Cover({ p }: { p: PlaylistView }) {
   );
 }
 
-function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void; onChanged: () => void }) {
+const NO_SONGS: Song[] = [];
+
+type ShuffleReply = {
+  error?: string;
+  trackCount: number;
+  skipped: number;
+  targetPlaylistId: string;
+  cover?: string;
+  done: boolean;
+  step: number;
+  total: number;
+  snapshot: string;
+  seed: string;
+  playlistId: string;
+};
+
+/** Set when we send them to log in again, so the "leave mid-shuffle?" warning stays out of the way. */
+let leaving = false;
+
+/** POST /api/shuffle, hearing how far along it is (0–1) while it works. `lost`: the connection dropped before the answer. */
+async function postShuffle(body: Record<string, unknown>, onProgress: (fraction: number) => void) {
+  const fail = (error?: string, lost = false) => ({ ok: false as const, error, lost });
+  const res = await fetch("/api/shuffle", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+    body: JSON.stringify({ ...body, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  }).catch(() => null);
+  if (!res) return fail(undefined, true);
+  if (!res.ok || !res.body) {
+    const json = await res.json().catch(() => null);
+    // Logged out (or the account is gone): back to the front page to log in, like loading the library does.
+    if (res.status === 401) {
+      leaving = true;
+      window.location.href = `/?error=${encodeURIComponent(json?.error ?? "Please log in again.")}`;
+    }
+    return fail(json?.error);
+  }
+  try {
+    if (!res.headers.get("content-type")?.includes("ndjson")) {
+      const json = (await res.json()) as ShuffleReply | null;
+      return json?.targetPlaylistId || json?.playlistId ? { ok: true as const, json } : fail(json?.error);
+    }
+    const reader = res.body.getReader();
+    const text = new TextDecoder();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      rest += done ? text.decode() : text.decode(value, { stream: true });
+      const lines = rest.split("\n");
+      rest = lines.pop()!;
+      for (const line of lines) {
+        const msg = JSON.parse(line) as { progress?: number; result?: ShuffleReply; error?: string };
+        if (msg.result) return { ok: true as const, json: msg.result };
+        if (msg.error) return fail(msg.error);
+        if (msg.progress !== undefined) onProgress(msg.progress);
+      }
+      if (done) return fail(undefined, true);
+    }
+  } catch {
+    return fail(undefined, true);
+  }
+}
+
+function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect; onClose: () => void; onChanged: () => void }) {
   const [busy, setBusy] = useState<"shuffle" | "schedule" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string; note?: string } | null>(null);
   const [closing, setClosing] = useState(false);
-  const [covers, setCovers] = useState<string[]>([]);
-  const [deck, setDeck] = useState<"run" | "done" | null>(null);
+  const [songs, setSongs] = useState<Song[] | null>(null);
+  const [meter, setMeter] = useState<"run" | "done" | null>(null);
+  const [stamped, setStamped] = useState<number | null>(null);
+  const hand = useRef<HandControls>(null);
+  const pinRef = useRef<HTMLDivElement>(null);
+  /** How much of the running shuffle is really done, 0–1. */
+  const progress = useRef(0);
+  const working = busy === "shuffle";
   const sheetRef = useRef<HTMLDivElement>(null);
   const daily = !!p.schedule?.enabled;
   const every = p.schedule?.intervalHours ?? 24;
@@ -407,19 +561,31 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   const canInPlace = !p.liked && p.readable;
   const [inPlace, setInPlace] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [progress, setProgress] = useState<{ step: number; moves: number } | null>(null);
 
-  // Usually already warm from pressing the card; otherwise this starts the fetch.
+  // Usually already warm from pressing the card; otherwise this starts the fetch. Never swaps the cards mid-shuffle.
   useEffect(() => {
+    if (working) return;
     let live = true;
-    warmCovers(p).then((urls) => live && setCovers(urls));
+    warmSongs(p).then((s) => live && setSongs(s));
     return () => {
       live = false;
     };
-  }, [p]);
+  }, [p, working]);
 
-  const deckCovers =
-    covers.length >= 4 ? covers : [...covers, ...(p.image ? [p.image] : []), ...DECK_FILL].slice(0, 5);
+  // The polaroid flies in from the card that was picked.
+  useLayoutEffect(() => {
+    const pin = pinRef.current;
+    if (!pin || calm()) return;
+    const b = pin.getBoundingClientRect();
+    const phone = window.innerWidth <= 640;
+    const scale = phone ? 0.94 : Math.min(1, from.width / b.width);
+    const x = phone ? 0 : from.left + from.width / 2 - (b.left + b.width / 2);
+    const y = phone ? 0 : from.top + from.height / 2 - (b.top + b.height / 2);
+    pin.animate([{ transform: `translate(${x}px, ${y}px) rotate(${phone ? -3 : -6}deg) scale(${scale})` }, { transform: "none" }], {
+      duration: phone ? 260 : 420,
+      easing: "cubic-bezier(0.2, 1.15, 0.4, 1)",
+    });
+  }, [from]);
 
   const close = useCallback(() => {
     setClosing(true);
@@ -431,8 +597,8 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     sheetRef.current?.focus();
-    // Escape closes the interval picker first (it handles its own), then the panel.
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".picker") && close();
+    // Escape closes the interval picker first (it handles its own), then the panel; never a running shuffle.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".picker, .deck-overlay.on") && close();
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -443,73 +609,62 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
 
   // Leaving mid-way would stop an in-place shuffle part-way through.
   useEffect(() => {
-    if (!progress) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    if (!working || !inPlace) return;
+    const warn = (e: BeforeUnloadEvent) => !leaving && e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [progress]);
-
-  const post = async (body: Record<string, unknown>) => {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const res = await fetch("/api/shuffle", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, tz }),
-    }).catch(() => null);
-    // Logged out (or the account is gone): back to the front page to log in, like loading the library does.
-    if (res?.status === 401) {
-      const json = await res.json().catch(() => ({}));
-      window.location.href = `/?error=${encodeURIComponent(json.error ?? "Please log in again.")}`;
-    }
-    return res;
-  };
+  }, [working, inPlace]);
 
   async function shuffleNow() {
     setConfirming(false);
     setBusy("shuffle");
     setMsg(null);
-    setDeck("run");
+    setStamped(null);
+    progress.current = 0;
+    setMeter("run");
+    hand.current?.start();
     const started = Date.now();
     const out = inPlace ? await runInPlace() : await runCopy();
     const wait = MIN_SHUFFLE_MS - (Date.now() - started);
-    if (wait > 0) await sleep(wait);
-    if (out.ok) {
-      setDeck("done"); // square the deck up before revealing the result
-      await sleep(650);
-    }
-    setDeck(null);
-    setProgress(null);
+    if (out.ok && wait > 0) await sleep(wait);
+    await hand.current?.finish(out.ok, () => setMeter("done"));
+    setMeter(null);
+    await hand.current?.putAway();
     setBusy(null);
     setMsg(out);
-    if (out.ok) onChanged();
+    if (!out.ok) return;
+    setStamped(Date.now());
+    tone(90, 0.25, 0.35);
+    onChanged();
   }
 
+  /** Each in-place batch starts by saying 0 again; the meter only ever goes forwards. */
+  const heard = (fraction: number) => (progress.current = Math.max(progress.current, fraction));
+
   async function runCopy() {
-    const res = await post({ playlistId: p.id, playlistName: p.name });
-    const json = res ? await res.json().catch(() => ({})) : {};
-    if (!res?.ok) return { ok: false, text: json.error ?? "Shuffle failed." };
+    const out = await postShuffle({ playlistId: p.id, playlistName: p.name }, heard);
+    if (!out.ok) return { ok: false, text: out.error ?? (out.lost ? "Lost the connection. The shuffle may still finish." : "Shuffle failed.") };
+    const { trackCount, skipped, targetPlaylistId, cover } = out.json;
     return {
       ok: true,
-      text: `${json.trackCount} tracks${json.skipped ? ` · ${json.skipped} unavailable skipped` : ""}`,
-      link: openUrl(json.targetPlaylistId),
-      note: json.cover === "noscope" ? "noscope" : undefined,
+      text: `${trackCount} tracks${skipped ? ` · ${skipped} unavailable skipped` : ""}`,
+      link: openUrl(targetPlaylistId),
+      note: cover === "noscope" ? "noscope" : undefined,
     };
   }
 
   /** Spotify moves one song per request, so the server works in batches and this keeps asking until it's done. */
   async function runInPlace() {
     let body: Record<string, unknown> = { playlistId: p.id, playlistName: p.name, mode: "inplace" };
-    setProgress({ step: 0, moves: Math.max(p.total - 1, 1) });
     for (;;) {
-      const res = await post(body);
-      const json = res ? await res.json().catch(() => ({})) : {};
-      if (!res?.ok) {
-        const partly = body.step ? " The playlist is partly shuffled; shuffle it again to mix it fully." : "";
-        return { ok: false, text: json.error ?? `Shuffle failed.${partly}` };
+      const out = await postShuffle(body, heard);
+      if (!out.ok) {
+        const partly = body.step || progress.current > 0 ? " The playlist is partly shuffled; shuffle it again to mix it fully." : "";
+        return { ok: false, text: out.error ?? `Shuffle failed.${partly}` };
       }
-      setProgress({ step: json.step, moves: json.moves });
-      if (json.done) return { ok: true, text: `${json.total} tracks · dates kept`, link: openUrl(json.playlistId) };
-      body = { ...body, seed: json.seed, step: json.step, snapshot: json.snapshot, total: json.total };
+      const { done, step, total, snapshot, seed, playlistId } = out.json;
+      if (done) return { ok: true, text: `${total} tracks · dates kept`, link: openUrl(playlistId) };
+      body = { ...body, seed, step, snapshot, total };
     }
   }
 
@@ -534,24 +689,28 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
   const copyLink = msg?.link ?? (p.schedule?.copyId ? openUrl(p.schedule.copyId) : null);
 
   return (
-    <div className={`scrim${closing ? " closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={p.name} tabIndex={-1} ref={sheetRef}>
+    <div className={`scrim${closing ? " closing" : ""}${working ? " working" : ""}${!p.readable || songs?.length === 0 ? " bare" : ""}`}>
+      <div className="table">
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={p.name} tabIndex={-1} ref={sheetRef} inert={working}>
         <button className="back" onClick={close}>
           <Sketch />
           ← back
         </button>
 
-        <div className="pin">
+        <div className="pin" ref={pinRef}>
+          <div className="peek" aria-hidden>
+            <Disc label={spine(p)} />
+          </div>
           <div className="polaroid big">
             <Sketch delay={0.1} />
             <Cover p={p} />
             <span className="tile-name">{p.name}</span>
             <span className="tile-meta">
-              {p.total} tracks · {p.owned ? "yours" : `by ${p.owner}`}
-              {daily && ` · ${everyBadge(every)}`}
+              {p.total} tracks · {daily ? everyBadge(every) : p.owned ? "yours" : `by ${p.owner}`}
             </span>
           </div>
           <Paperclip className="clip" />
+          {stamped && <Postmark date={stamped} high={p.name.length > 14} />}
         </div>
 
         <div className="controls-wrap">
@@ -609,7 +768,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                   <button className="btn green lg block" disabled={busy !== null} onClick={() => (inPlace ? setConfirming(true) : shuffleNow())}>
                     <Sketch delay={0.35} />
                     <ShuffleArrows className="btn-icon" />
-                    {busy === "shuffle" ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
+                    {working ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
                   </button>
 
                   {copyLink && (
@@ -646,10 +805,7 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
                   const text = (
                     <span className="row-text">
                       auto reshuffle
-                      <small>
-                        {daily ? "enabled!" : "repeat on an interval"}
-                        {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <span className="bad"> · last one failed</span>}
-                      </small>
+                      {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <small className="bad">last one failed</small>}
                     </span>
                   );
                   // Off: a switch. On: the switch's spot becomes "every 6 hours ▾"; turning off happens in its pop-up.
@@ -678,7 +834,17 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
         </div>
       </div>
 
-      {confirming && <ConfirmInPlace name={p.name} onYes={shuffleNow} onNo={() => setConfirming(false)} />}
+      <Hand songs={songs ?? NO_SONGS} ref={hand} />
+      </div>
+
+      {confirming && (
+        <Confirm title="shuffle it in place?" yes="shuffle it" shuffle onYes={shuffleNow} onNo={() => setConfirming(false)}>
+          <p>
+            <b>{p.name}</b> itself gets reordered. Every song keeps its date added, but the order it’s in now is gone for good.
+          </p>
+          <p>Its cover gets a small shuffle icon in the corner, and a short note goes after its description.</p>
+        </Confirm>
+      )}
 
       {picking && (
         <IntervalPicker
@@ -695,18 +861,42 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
         />
       )}
 
-      {deck && (
-        <div className="deck-overlay" role="status" aria-live="polite">
-          <ShuffleDeck covers={deckCovers} done={deck === "done"} />
-          <p>
-            {deck === "done"
-              ? "shuffled ✓"
-              : progress && progress.moves > 50
-                ? `shuffling… ${Math.round((100 * progress.step) / progress.moves)}%`
-                : "shuffling…"}
-          </p>
+      <Meter phase={meter} progress={progress} />
+    </div>
+  );
+}
+
+/** How much is left, over the dimmed table. Never runs ahead of the real progress, and eases between updates. */
+function Meter({ phase, progress }: { phase: "run" | "done" | null; progress: RefObject<number> }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (phase !== "run") return;
+    setShown(0);
+    const started = Date.now();
+    let at = 0;
+    const t = setInterval(() => {
+      const real = Math.min(progress.current, (Date.now() - started) / MIN_SHUFFLE_MS);
+      at += Math.max(0, real - at) * 0.2;
+      setShown(Math.min(99, Math.round(at * 100)));
+    }, 60);
+    return () => clearInterval(t);
+  }, [phase, progress]);
+  const last = useRef(phase);
+  if (phase) last.current = phase; // keep the wording while it fades out
+  const pct = last.current === "done" ? 100 : shown;
+
+  return (
+    <div className={`deck-overlay${phase ? " on" : ""}`} role="status" aria-live="polite">
+      <div className="meter">
+        <div className="meter-row">
+          <p>{last.current === "done" ? "shuffled ✓" : "shuffling…"}</p>
+          <b aria-hidden>{pct}%</b>
         </div>
-      )}
+        <div className="meter-bar" role="progressbar" aria-label="Shuffling" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <i style={{ transform: `scaleX(${pct / 100})` }} />
+          <Sketch />
+        </div>
+      </div>
     </div>
   );
 }
@@ -748,8 +938,8 @@ function InPlaceNote() {
   );
 }
 
-/** Are-you-sure for an in-place shuffle, in the same paper pop-up as the interval picker. */
-function ConfirmInPlace({ name, onYes, onNo }: { name: string; onYes: () => void; onNo: () => void }) {
+/** Are-you-sure, in the same paper pop-up as the interval picker. */
+function Confirm({ title, yes, shuffle, onYes, onNo, children }: { title: string; yes: string; shuffle?: boolean; onYes: () => void; onNo: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -764,22 +954,19 @@ function ConfirmInPlace({ name, onYes, onNo }: { name: string; onYes: () => void
 
   return (
     <div className="picker-scrim" onMouseDown={(e) => e.target === e.currentTarget && onNo()}>
-      <div className="picker confirm" role="alertdialog" aria-modal="true" aria-label="Shuffle in place?" tabIndex={-1} ref={ref}>
+      <div className="picker confirm" role="alertdialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <Sketch />
-        <h2>shuffle it in place?</h2>
-        <p>
-          <b>{name}</b> itself gets reordered. Every song keeps its date added, but the order it’s in now is gone for good.
-        </p>
-        <p>Its cover gets a small shuffle icon in the corner, and a short note goes after its description.</p>
+        <h2>{title}</h2>
+        {children}
         <div className="confirm-actions">
           <button type="button" className="btn" onClick={onNo}>
             <Sketch delay={0.15} />
             cancel
           </button>
-          <button type="button" className="btn green" onClick={onYes}>
+          <button type="button" className={`btn${shuffle ? " green" : ""}`} onClick={onYes}>
             <Sketch delay={0.25} />
-            <ShuffleArrows className="btn-icon" />
-            shuffle it
+            {shuffle && <ShuffleArrows className="btn-icon" />}
+            {yes}
           </button>
         </div>
       </div>
@@ -820,6 +1007,7 @@ function IntervalPicker({
   return (
     <div className="picker-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="picker" role="dialog" aria-modal="true" aria-label="Reshuffle every" tabIndex={-1} ref={ref}>
+        <Sketch />
         <h2>reshuffle every…</h2>
         <div className="picker-grid">
           {PRESETS.map((h) => (
@@ -858,68 +1046,13 @@ function IntervalPicker({
   );
 }
 
-/** Recent shuffles as a stamp album: one stamp per run, with its playlist's cover and a postmark. */
-function History({ runs, playlists }: { runs: RunView[]; playlists: PlaylistView[] }) {
-  const [copied, setCopied] = useState<number | null>(null);
-  if (runs.length === 0) return null;
-  const cover = new Map(playlists.map((p) => [p.id, p.image]));
-
-  function copy(r: RunView) {
-    navigator.clipboard?.writeText(r.seed);
-    setCopied(r.id);
-    setTimeout(() => setCopied((c) => (c === r.id ? null : c)), 1200);
-  }
-
-  return (
-    <details className="history">
-      <summary>
-        recent shuffles <span className="count">{runs.length}</span>
-      </summary>
-      <div className="album">
-        <Sketch />
-        <p className="album-head">tap a stamp to copy its seed</p>
-        <ul className="stamps">
-          {runs.map((r) => {
-            const ok = r.status === "ok";
-            const img = cover.get(r.playlist_id);
-            return (
-              <li key={r.id}>
-                <button className="pstamp" title={ok ? `Copy seed ${r.seed}` : r.status} onClick={() => copy(r)}>
-                  <span className="hinge" aria-hidden />
-                  <span className="stamp-face">
-                    {img ? (
-                      <img src={img} alt="" loading="lazy" />
-                    ) : (
-                      <span className="stamp-blank">
-                        <Note />
-                      </span>
-                    )}
-                    <span className="stamp-issuer">truffle</span>
-                    <span className="stamp-value">{r.seed}</span>
-                  </span>
-                  <Postmark date={r.ran_at} label={ok ? (r.trigger === "daily" ? "auto" : "by hand") : "returned"} bad={!ok} />
-                  {copied === r.id && <span className="stamp-copied">copied</span>}
-                </button>
-                <span className="stamp-caption">
-                  <b>{r.playlist_name}</b>
-                  {ok ? `${r.track_count} tracks` : r.status.replace(/^error: /, "")}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </details>
-  );
-}
-
-/** Round cancellation mark: label around the top, date in the middle, wavy lines trailing off. */
-function Postmark({ date, label, bad }: { date: number; label: string; bad: boolean }) {
+/** Thumped onto the polaroid after a shuffle: a round cancellation mark, date in the middle, wavy lines trailing off. */
+function Postmark({ date, high }: { date: number; high: boolean }) {
   const d = new Date(date);
   const day = d.toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
   const id = `pm-${date}`;
   return (
-    <svg viewBox="0 0 150 70" className={`postmark${bad ? " bad" : ""}`} aria-hidden>
+    <svg viewBox="0 0 150 70" className={`postmark${high ? " high" : ""}`} aria-hidden>
       <defs>
         <path id={id} d="M12 35a23 23 0 0 1 46 0" />
       </defs>
@@ -927,7 +1060,7 @@ function Postmark({ date, label, bad }: { date: number; label: string; bad: bool
       <circle cx="35" cy="35" r="19" strokeWidth="1.4" />
       <text fontSize="9" letterSpacing="1">
         <textPath href={`#${id}`} startOffset="50%" textAnchor="middle">
-          {label.toUpperCase()}
+          BY HAND
         </textPath>
       </text>
       <text x="35" y="39" fontSize="11" textAnchor="middle">

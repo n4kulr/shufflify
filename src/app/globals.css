@@ -46,6 +46,18 @@ body {
   overflow-x: clip; /* tilted cards and doodles hang off the edges; never let them widen the page */
 }
 body > * { position: relative; z-index: 1; }
+/* one cartoon glove for everything, drawn by the browser itself so it never lags; text boxes keep the text cursor */
+@media (hover: hover) and (pointer: fine) {
+  html, body, body *:not(input:not([type="checkbox"], [type="radio"]), textarea) {
+    cursor: url("/cursor.png") 10 2, auto !important;
+    cursor: image-set(url("/cursor.png") 1x, url("/cursor@2x.png") 2x) 10 2, auto !important;
+  }
+}
+@media (pointer: coarse) {
+  .back, .every-btn, .picker-grid button, .picker .btn, .seg button, .coffee-btn { min-height: 44px; }
+  .home, footer .link, .picker-off, .row.toggle { min-height: 44px; display: flex; align-items: center; }
+  .tile, .btn, button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+}
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; border-radius: 2px; }
@@ -76,15 +88,13 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 @keyframes pen { to { stroke-dashoffset: 0; } }
 @property --edge { syntax: "*"; inherits: false; } /* each control gets its own outline, never its parent's */
 /* filled controls: no fill outside their own line. The clip would hide the focus ring, so the line turns blue instead. */
-.btn, .back, .search, .seg, .notice, .error, .tile, .polaroid, .controls, .album { clip-path: var(--edge, none); }
+.btn, .back, .search, .seg, .notice, .error, .tile, .polaroid, .controls, .picker, .sound, .rail, .hface, .meter-bar { clip-path: var(--edge, none); }
 .btn:focus-visible, .back:focus-visible { outline: none; }
 .btn:focus-visible .sketch path, .back:focus-visible .sketch path, .search:focus-within .sketch path { stroke: var(--blue); }
 
 /* ── doodles + collage assets ────────────────────── */
 .asset { display: block; position: absolute; pointer-events: none; }
 .paperclip { width: 22px; height: 56px; }
-.staples { width: 46px; height: 14px; }
-.star { color: var(--yellow); }
 .scribble-arrow { color: var(--on-mat); }
 .doodle { width: 1em; height: 1em; flex: none; }
 .sparkle { color: #fff; }
@@ -104,6 +114,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
   font: 700 10px/1.3 var(--mono); text-transform: lowercase; letter-spacing: 0.04em;
 }
 .stamp-badge.red { background: var(--red); color: #fff; }
+@keyframes paste { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes stamp { from { transform: scale(1.8); opacity: 0; } }
 
 /* ── wordmark ───────────────────────────────────── */
@@ -111,13 +122,13 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
   display: inline-flex; align-items: baseline; font: 800 28px/1 var(--display);
   letter-spacing: -0.05em; color: var(--on-mat); white-space: nowrap;
 }
-.wordmark.lg { font-size: clamp(64px, 14vw, 132px); }
+.wordmark.lg { font-size: clamp(64px, 14vw, 176px); }
 .wordmark .ff { width: 1.02em; height: 0.8em; align-self: flex-end; margin: 0 0.02em 0.005em 0.03em; overflow: visible; transition: transform 0.4s var(--pop); }
 @media (hover: hover) { .wordmark:hover .ff { transform: scaleY(-1); } }
 .wordmark.lg .ff path { stroke-dasharray: 70; animation: draw-ff 0.7s ease-out both; }
 @keyframes draw-ff { from { stroke-dashoffset: 70; } }
 .wordmark .le { position: relative; }
-.wordmark-tag { position: absolute; left: 0.04em; top: 89%; font: 500 13px/1 var(--hand); letter-spacing: 0.02em; color: var(--on-mat); opacity: 0.6; white-space: nowrap; }
+.wordmark-tag { position: absolute; left: 0.04em; top: 89%; font: 500 max(13px, 0.095em)/1 var(--hand); letter-spacing: 0.02em; color: var(--on-mat); opacity: 0.6; white-space: nowrap; }
 
 /* ── buttons ────────────────────────────────────── */
 .btn {
@@ -144,7 +155,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 /* ── landing ────────────────────────────────────── */
 .landing { min-height: 100svh; max-width: 1060px; margin: 0 auto; padding: 48px 20px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; }
-.hero { position: relative; display: flex; flex-direction: column; align-items: center; padding-bottom: 16px; font-size: clamp(64px, 14vw, 132px); }
+.hero { position: relative; display: flex; flex-direction: column; align-items: center; padding-bottom: 16px; font-size: clamp(64px, 14vw, 176px); }
 /* die-cut stickers beside the word: slapped on once, then still */
 .hero .sticker {
   position: absolute; overflow: visible;
@@ -163,15 +174,16 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 .cta { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .cta-row { display: flex; align-items: center; gap: 44px; }
-.pitch { max-width: 236px; margin: 0; text-align: center; color: var(--on-mat); font-size: 8.5px; line-height: 1.45; opacity: 0.75; }
+.pitch { max-width: 330px; margin: 0; text-align: center; text-wrap: balance; color: var(--on-mat); font-size: 13px; line-height: 1.5; opacity: 0.88; }
 
 /* three records that keep trading places */
-.vinyl-stack { position: relative; width: 230px; height: 166px; flex: none; }
+.vinyl-stack { position: relative; z-index: 3; width: 230px; height: 166px; flex: none; }
 .vinyl {
-  position: absolute; left: 0; top: 0; width: 116px; height: 116px; cursor: grab; touch-action: none; user-select: none;
+  position: absolute; left: 0; top: 0; width: 116px; height: 116px; touch-action: pan-y; -webkit-user-select: none; user-select: none;
   transition: translate 0.55s var(--pop), rotate 0.55s var(--pop), scale 0.15s var(--pop);
 }
-.vinyl.grabbed { cursor: grabbing; scale: 1.08; transition: scale 0.15s var(--pop); }
+.vinyl.grabbed { scale: 1.08; transition: scale 0.15s var(--pop); }
+.vinyl.flying { transition: none; }
 .vinyl-shadow { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .vinyl-disc { display: block; width: 100%; height: 100%; animation: spin 2.4s linear infinite; }
 /* first visit: each record is drawn (rim, grooves, shine), filled, then its label pops on */
@@ -182,7 +194,13 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 @keyframes vfill { from { fill-opacity: 0; } }
 @keyframes vpop { from { transform: scale(0); } }
 
-.vinyl.grabbed .vinyl-disc { animation-duration: 0.8s; }
+@media (min-width: 900px) {
+  .vinyl-stack { zoom: 1.28; }
+  .cta-row { gap: 62px; }
+  .cta .btn.lg { font-size: 23px; padding: 17px 32px; }
+  .cta .btn-icon { width: 28px; height: 28px; }
+  .cta .scribble { font-size: 17px; }
+}
 .vinyl-arcs { /* viewBox is 1.28x the disc's, centred on it */
   position: absolute; left: -14%; top: -14%; width: 128%; height: 128%; overflow: visible; pointer-events: none;
   animation: arcs 1.2s ease-in-out infinite alternate, appear 0.3s ease calc(var(--d) + 0.8s) backwards; /* hidden until drawn */
@@ -220,6 +238,10 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .seg button { width: 44px; height: 38px; display: grid; place-items: center; border: 0; background: none; cursor: pointer; transition: background 0.15s; }
 .seg button + button { border-left: 2px dashed var(--ink); }
 .seg button[aria-checked="true"] { background: var(--hatch), var(--green); }
+.sound { position: relative; flex: none; display: grid; place-items: center; width: 42px; height: 38px; padding: 0; border: 0; border-radius: 12px; background: var(--card) var(--grain); }
+.sound svg:not(.sketch) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sound[aria-pressed="true"] { background: var(--yellow) var(--grain); }
+@media (pointer: coarse) { .sound { width: 44px; height: 44px; } }
 .seg svg { width: 17px; height: 17px; fill: var(--ink); stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .seg button:active svg { transform: scale(0.85); }
 
@@ -237,7 +259,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 /* ── playlists ──────────────────────────────────── */
 .playlists { list-style: none; margin: 0; padding: 0; }
-.playlists li { min-width: 0; animation: paste 0.45s var(--pop) both; animation-delay: calc(var(--i) * 35ms); }
+.playlists li { min-width: 0; }
 .tile { position: relative; display: block; width: 100%; border: 0; padding: 0; background: none; cursor: pointer; text-align: left; }
 .tile-text { display: flex; flex-direction: column; min-width: 0; }
 .tile-name { font: 800 17px/1.2 var(--display); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -250,12 +272,20 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .grid .tile {
   background: var(--card) var(--grain); border-radius: 4px;
   padding: 10px 10px 12px;
-  transition: transform 0.2s var(--pop);
+  transition: transform 0.16s ease-out;
 }
-/* pick it up: lift straight up; press: sink */
-.grid .tile:focus-visible { transform: translateY(-5px); }
-@media (hover: hover) { .grid .tile:hover { transform: translateY(-5px); } }
-.grid .tile:active { transform: translateY(1px) scale(0.98); }
+/* leans towards the mouse with a soft shine; press: sink. Hover is read from the still <li>, so an edge can't flicker. */
+.grid .tile::before {
+  content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  background: radial-gradient(circle 200px at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.62), rgba(201, 167, 255, 0.2) 40%, transparent 65%);
+}
+.grid li { position: relative; }
+@media (hover: hover) {
+  .grid li:hover { z-index: 5; }
+  .grid li:hover .tile { transform: perspective(850px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.03); }
+  .grid li:hover .tile::before { opacity: 0.35; }
+}
+.grid li .tile:active { transform: scale(0.98); }
 .grid .cover { width: 100%; aspect-ratio: 1; border-radius: 2px; margin-bottom: 10px; }
 .tile.locked { filter: grayscale(1); opacity: 0.6; }
 
@@ -271,6 +301,29 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .list .tile::after { content: "→"; font: 800 20px var(--display); transition: transform 0.15s var(--pop); }
 @media (hover: hover) { .list .tile:hover::after { transform: translateX(4px); } }
 
+/* records in a crate: spines out, and the one you point at slides open */
+.crate-box + .crate-box { margin-top: 30px; }
+.playlists.crate { display: flex; height: 276px; padding-top: 26px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.playlists.crate::-webkit-scrollbar { display: none; }
+.crate li { --w: 286px; position: relative; flex: 1 1 0; min-width: 46px; max-width: 190px; transition: min-width 0.28s ease-out, max-width 0.28s ease-out; }
+.crate li:last-child { flex: 0 0 var(--w); max-width: none; }
+.crate .tile { display: flex; width: var(--w); height: 240px; background: var(--spine) var(--grain); border-radius: 4px; transition: transform 0.2s ease-out; }
+@media (hover: hover) {
+  .crate li:hover:not(:last-child) { min-width: calc(var(--w) + 4px); }
+  .crate li:hover .tile { transform: translateY(-10px); }
+}
+.crate li:has(:focus-visible):not(:last-child) { min-width: calc(var(--w) + 4px); }
+.crate .tile-text { flex: none; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; width: 46px; padding: 10px 0 36px; writing-mode: vertical-rl; text-orientation: sideways; }
+.crate .tile-name { font-size: 15.5px; }
+.crate .tile-meta { flex: none; font-size: 11px; font-weight: 700; color: var(--ink); }
+.crate .cover { order: 1; flex: none; width: 240px; height: 240px; border-left: 2.3px solid var(--ink); }
+/* a dot on the spine; the full badge once there's room for it on the cover */
+.crate .stamp-badge { left: 17px; right: auto; top: auto; bottom: 19px; width: 12px; height: 12px; padding: 0; font-size: 0; }
+.crate li:is(:last-child, :hover, :has(:focus-visible)) .stamp-badge { left: 56px; top: 10px; bottom: auto; width: auto; height: auto; padding: 2px 8px; font-size: 10px; }
+.crate .bone { width: 12px; height: 55%; margin: 0; }
+.crate .bone.short { width: 9px; height: 20%; }
+.rail { position: relative; z-index: 6; height: 22px; margin: -22px -10px 0; border-radius: 4px; background: var(--kraft) var(--grain); }
+
 .home { margin-right: auto; text-decoration: none; display: inline-flex; }
 .topbar .home .wordmark { margin-right: 0; }
 @media (hover: hover) { .home:hover .ff { transform: scaleY(-1); } }
@@ -285,7 +338,6 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 /* ── panel (selected playlist) ──────────────────── */
 .scrim {
   position: fixed; inset: 0; z-index: 50; overflow: hidden auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; align-items: center; padding: 24px 16px;
   background:
     linear-gradient(var(--mat-major) 1px, transparent 1px) -1px -1px / 120px 120px,
     linear-gradient(90deg, var(--mat-major) 1px, transparent 1px) -1px -1px / 120px 120px,
@@ -297,20 +349,35 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 }
 .scrim.closing { animation: fade 0.15s ease reverse both; }
 @keyframes fade { from { opacity: 0; } }
-.sheet { position: relative; margin: auto 0; width: min(920px, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; align-items: center; padding-top: 56px; outline: none; }
+.scrim.working { overflow: hidden; }
+/* one table: the sheet in the middle, the hand of songs at its edge. Whatever hangs over the edge is cut off. */
+.table { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 100%; padding: 24px 16px 0; overflow: hidden; overflow: clip; }
+.sheet { position: relative; margin: auto 0; width: min(884px, 100%); display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 56px; align-items: center; padding-top: 52px; outline: none; }
 .back { position: absolute; top: 0; left: 0; border: 0; border-radius: 999px; background: var(--card) var(--grain); padding: 6px 16px; font-weight: 700; cursor: pointer; transition: transform 0.15s var(--pop); }
 @media (hover: hover) { .back:hover { transform: translateX(-4px); } }
 
 .polaroid {
   position: relative; display: flex; flex-direction: column; gap: 2px; background: var(--card) var(--grain);
   border-radius: 4px; padding: 16px 16px 22px;
-  animation: paste 0.5s var(--pop) both;
 }
 /* holds the card plus its paperclip, which hangs over the edge the card itself is clipped to */
-.pin { position: relative; justify-self: center; width: min(380px, 100%); }
+.pin { position: relative; isolation: isolate; justify-self: center; width: min(380px, 100%); }
 .polaroid .cover { width: 100%; aspect-ratio: 1; border-radius: 2px; margin-bottom: 14px; }
 .polaroid .tile-name { font-size: 28px; white-space: normal; overflow-wrap: anywhere; }
 .polaroid .tile-meta { font-size: 14px; }
+/* its record, peeking out from behind; it slides further and spins while the shuffle runs */
+.peek { position: absolute; z-index: -1; left: 22px; top: 34px; width: 316px; height: 316px; transform: translateX(-92px); transition: transform 0.5s var(--pop); animation: peek 0.5s ease-out 0.2s backwards; }
+@keyframes peek { from { transform: none; } }
+.peek svg { display: block; width: 100%; height: 100%; animation: spin 1.8s linear infinite paused; }
+.working .peek { transform: translateX(-146px); }
+.working .peek svg { animation-play-state: running; }
+.postmark {
+  position: absolute; z-index: 7; right: 8px; bottom: 12px; width: 162px; pointer-events: none;
+  fill: none; stroke: #1c2a5a; stroke-width: 3; opacity: 0.95; filter: url(#stampink);
+  animation: stamp 0.28s var(--pop) both; transform-origin: 30% 50%;
+}
+.postmark.high { top: 0; bottom: auto; margin-top: calc(100% - 88px); } /* on the cover instead, when the title needs the room */
+.postmark text { fill: #1c2a5a; stroke: none; font-family: var(--mono); font-weight: 700; }
 .pin .clip { position: absolute; z-index: 6; top: -18px; right: 34px; rotate: 8deg; }
 
 /* a ruled notebook page, glued onto a torn sheet of kraft paper peeking out behind it */
@@ -340,11 +407,10 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .row-text small { display: block; font: 400 12px var(--mono); color: var(--muted); margin-top: 2px; }
 .toggle { cursor: pointer; }
 .toggle input { position: absolute; opacity: 0; pointer-events: none; }
-.switch { position: relative; width: 52px; height: 30px; flex: none; border: 2px solid var(--ink); border-radius: 10px; background: #eae3d2; transition: background 0.15s; }
+.switch { position: relative; width: 52px; height: 30px; flex: none; border: 2px solid var(--ink); border-radius: 11px; background: #eae3d2; transition: background 0.15s; }
 .switch::after {
-  /* border-box (pseudo-elements don't get the global rule): the knob is exactly 20px, sitting 3px from every
-     inner edge of the 48×26 track; its corners follow the track's (10 outer − 2 border − 3 gap = 5). */
-  content: ""; box-sizing: border-box; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 5px;
+  /* 18px knob in a 48×26 track: 4px of air on every side, at both ends */
+  content: ""; box-sizing: border-box; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 5px;
   background: var(--card); border: 2px solid var(--ink); transition: transform 0.2s var(--pop);
 }
 .toggle input:checked + .switch { background: var(--yellow); }
@@ -381,21 +447,31 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .flow-text small.new { color: var(--green-2); font-weight: 700; }
 .flow-arrow { font: 800 18px var(--display); color: var(--muted); }
 
-/* the shuffle itself: song covers riffled like a deck of cards */
-.deck-overlay {
-  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px;
-  background: rgba(22, 52, 40, 0.78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: fade 0.2s ease both;
-}
-.deck-overlay p { margin: 0; font: 500 20px var(--hand); color: var(--on-mat); }
-.deck { position: relative; width: 132px; height: 132px; }
-.deck-card {
-  position: absolute; inset: 0; padding: 5px; border-radius: 4px; background: #fffdf6;
-  transform: translate(var(--x), var(--y)) rotate(var(--r));
-  transition: transform 0.38s var(--pop);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
-}
-.deck-card img, .deck-blank { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
-.deck.done .deck-card { transition-duration: 0.45s; }
+/* the hand of songs, and the shuffle: see Hand.tsx, which moves the cards */
+.hand { position: relative; z-index: 61; width: 100%; height: 160px; flex: none; pointer-events: none; }
+.hcard { position: absolute; left: 50%; top: 0; width: 150px; height: 192px; margin: -96px 0 0 -75px; transform: translateY(420px); }
+.hcard-in { position: absolute; inset: 0; transform-style: preserve-3d; }
+.hface { position: absolute; inset: 0; border-radius: 6px; background: #fffdf6; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.hsong { position: absolute; inset: 9px; }
+.hsong span { display: block; padding: 3px 2px 10px; font: 800 14px/1.2 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsong img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 2px; }
+.hblank { position: absolute; inset: 9px; border-radius: 2px; }
+/* held sideways, the song reads upright */
+.side .hsong { inset: auto; left: 50%; top: 50%; width: 174px; height: 132px; transform: translate(-50%, -50%) rotate(90deg); }
+.side .hsong img { aspect-ratio: auto; height: 101px; }
+.hback { transform: rotateY(180deg); display: grid; place-items: center; background: var(--hatch), var(--green); }
+.hback > span { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--ink); color: var(--green); }
+.hback span svg { width: 52px; height: 52px; }
+.hbit { position: absolute; left: 50%; top: 0; z-index: 90; width: 26px; height: 26px; margin: -13px 0 0 -13px; opacity: 0; }
+.hbit svg { display: block; width: 100%; height: 100%; stroke-width: 4; }
+.deck-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(18, 46, 35, 0.86); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
+.deck-overlay.on { opacity: 1; visibility: visible; transition: opacity 0.2s; }
+.meter { position: absolute; left: 50%; top: min(100% - 92px, 50% + 130px); width: 300px; margin-left: -150px; }
+.meter-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; color: var(--on-mat); }
+.meter p { margin: 0; font: 500 20px var(--hand); }
+.meter b { font: 800 34px/1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.meter-bar { position: relative; height: 24px; border-radius: 9px; background: var(--paper); }
+.meter-bar i { position: absolute; inset: 0; background: var(--hatch), var(--green); transform-origin: 0 50%; transition: transform 0.12s linear; }
 /* shuffle and its result stay together; the status line sits under both */
 .actions { display: flex; flex-direction: column; gap: 10px; }
 .open { display: flex; flex-direction: column; gap: 6px; }
@@ -403,60 +479,11 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .coffee-btn { padding: 7px 12px; border-radius: 999px; background: var(--yellow) var(--grain); font-size: 13px; line-height: 1.2; }
 .locked-note { margin: 0; font-size: 15px; }
 
-/* ── history (stamp album) ──────────────────────────── */
-.history { margin: 64px 0 0; }
-.history summary { color: var(--on-mat); cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 12px; font: 800 22px var(--display); letter-spacing: -0.02em; }
-.history summary::-webkit-details-marker { display: none; }
-.history summary::before { content: "▸"; display: inline-block; transition: transform 0.2s var(--pop); }
-.history[open] summary::before { transform: rotate(90deg); }
-/* the album page: stamps held on with little glassine hinges */
-.album {
-  position: relative; margin-top: 18px; padding: 18px 22px 26px; border-radius: 6px; overflow-x: clip;
-  background: var(--grain), #fbf7ec; animation: paste 0.35s var(--pop) both;
+@media (min-width: 1200px) {
+  .table { padding: 24px 136px 24px 16px; }
+  .bare .table { padding-right: 16px; } /* no songs to hold: stay centred */
+  .hand { position: absolute; left: 0; right: 0; top: 0; width: auto; height: 0; }
 }
-.album-head { margin: 0 0 18px; font: 500 15px var(--hand); color: var(--muted); }
-.stamps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 30px 22px; }
-.stamps li { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
-.pstamp { position: relative; border: 0; padding: 0; background: none; cursor: copy; transition: translate 0.2s var(--pop); }
-@media (hover: hover) { .pstamp:hover { translate: 0 -4px; } }
-.pstamp:active { scale: 0.96; }
-/* perforated edge: holes punched round the 7px border, solid inside */
-.stamp-face {
-  position: relative; display: block; width: 128px; padding: 13px; background: #fffdf8;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, radial-gradient(4.2px at 6px 6px, #0000 96%, #000) -6px -6px / 12px 12px round;
-  mask: linear-gradient(#000 0 0) content-box, radial-gradient(4.2px at 6px 6px, #0000 96%, #000) -6px -6px / 12px 12px round;
-  -webkit-mask-composite: source-over; mask-composite: add;
-  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.15));
-}
-.stamp-face img, .stamp-blank { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; outline: 1.5px solid var(--ink); outline-offset: -1px; }
-.stamp-blank { display: grid; place-items: center; background: repeating-linear-gradient(45deg, var(--lilac) 0 8px, #d8c1ff 8px 16px); }
-.stamp-blank svg { width: 40%; height: 40%; color: var(--ink); }
-.stamp-issuer {
-  position: absolute; left: 17px; top: 17px; padding: 1px 4px; background: #fffdf8; font: 700 8px var(--mono);
-  text-transform: uppercase; letter-spacing: 0.12em;
-}
-.stamp-value {
-  display: block; margin-top: 5px; font: 700 11px/1.1 var(--mono); text-align: center;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.hinge {
-  position: absolute; z-index: 2; left: 50%; top: -7px; width: 44px; height: 16px; translate: -50% 0;
-  background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.08);
-}
-.postmark {
-  position: absolute; z-index: 3; right: -40px; top: 46px; width: 112px; pointer-events: none;
-  fill: none; stroke: #1c2a5a; stroke-width: 2.6; opacity: 0.85; filter: url(#crayon);
-}
-.postmark text { fill: #1c2a5a; stroke: none; font-family: var(--mono); font-weight: 700; }
-.postmark.bad { stroke: var(--red); opacity: 0.9; }
-.postmark.bad text { fill: var(--red); }
-.stamp-copied {
-  position: absolute; z-index: 5; left: 50%; top: 42%; translate: -50% -50%;
-  padding: 3px 8px; border: 2.5px solid var(--green-2); border-radius: 4px; background: rgba(255, 255, 255, 0.85);
-  font: 800 13px var(--display); text-transform: uppercase; color: var(--green-2); animation: stamp 0.3s var(--pop) both;
-}
-.stamp-caption { display: flex; flex-direction: column; align-items: center; max-width: 100%; text-align: center; font: 400 11px var(--mono); color: var(--muted); }
-.stamp-caption b { max-width: 100%; font: 800 13px/1.2 var(--display); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 footer { color: var(--on-mat); display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 32px 0 44px; margin-top: 64px; border-top: 2.5px dashed var(--on-mat); font-size: 14px; }
 footer form { margin: 0; }
@@ -465,10 +492,11 @@ footer .spacer { flex: 1; }
 @media (max-width: 860px) {
   .sheet { grid-template-columns: minmax(0, 1fr); gap: 40px; max-width: 440px; }
   .pin { width: min(300px, 82%); }
+  .postmark, .postmark.high { top: 0; bottom: auto; margin-top: calc(100% - 74px); width: 130px; }
 }
 @media (max-width: 640px) {
   .cta-row { flex-direction: column; gap: 28px; }
-  .landing { gap: 44px; }
+  .landing { gap: 52px; }
   .fine-print { grid-template-columns: minmax(0, 1fr); padding: 28px 16px 40px; }
   .fine-print, footer { border-top: 0; } /* the dashed rule peeks above Safari's toolbar before you scroll */
   .app { padding: 0 16px; }
@@ -479,7 +507,20 @@ footer .spacer { flex: 1; }
   .cta-arrow { display: none; }
 
   /* the playlist sheet: one screen on a phone, nothing hanging off the sides */
-  .scrim { padding: 14px 16px 24px; }
+  .table { padding-top: 14px; }
+  .hand { height: 140px; }
+  .meter { top: min(100% - 92px, 50% + 186px); }
+  .peek { display: none; }
+  .postmark, .postmark.high { left: 4px; right: auto; top: auto; bottom: 6px; margin-top: 0; width: 88px; }
+  .playlists.crate { height: 222px; }
+  .crate li { --w: 226px; }
+  .crate .tile { height: 190px; }
+  .crate .cover { width: 190px; height: 190px; }
+  .crate .tile-text { width: 36px; }
+  .crate .tile-name { font-size: 14px; }
+  .crate .tile-meta { display: none; }
+  .crate .stamp-badge { left: 12px; }
+  .crate li:is(:last-child, :hover, :has(:focus-visible)) .stamp-badge { left: 44px; }
   .sheet { gap: 22px; padding-top: 50px; }
   .polaroid {
     display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: 14px; align-content: center;
@@ -493,10 +534,6 @@ footer .spacer { flex: 1; }
   .controls { gap: 16px; padding: 22px 16px 18px 28px; }
   .controls-wrap::before { inset: 8px -4px -8px 4px; }
 
-  .album { padding: 16px 14px 22px; }
-  .stamps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; }
-  .stamp-face { width: 116px; }
-  .postmark { right: -18px; top: 52px; width: 86px; }
   footer .spacer { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

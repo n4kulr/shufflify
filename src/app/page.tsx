@@ -1,4 +1,5 @@
 import { getSessionUser } from "@/lib/session";
+import ArrowWobble from "./ArrowWobble";
 import Sketch from "./Sketch";
 import { Note, ScribbleArrow, ShuffleArrows, Sparkle, Wordmark } from "./ui";
 import VinylStack from "./VinylStack";
@@ -15,6 +16,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
       <main className="landing">
         <header className="hero">
           <Wordmark size="lg" tag="true shuffle" />
+          <ArrowWobble />
           <Sparkle className="sticker s1 yellow" sticker />
           <Note className="sticker s2 pink" sticker />
           <Sparkle className="sticker s3 green" sticker />

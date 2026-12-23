@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUser, lastRunAt, listSchedules, recentRuns, type Schedule } from "@/lib/db";
+import { getUser, lastRunAt, listSchedules, type Schedule } from "@/lib/db";
 import { clearSession, getSessionUserId } from "@/lib/session";
 import { baseName, copyName, isCopyName } from "@/lib/shuffler";
 import {
@@ -49,10 +49,9 @@ export async function GET() {
   try {
     const token = await accessTokenFor(user);
     const canLiked = hasScope(user.scopes, "user-library-read");
-    const [playlists, schedules, runs, liked] = await Promise.all([
+    const [playlists, schedules, liked] = await Promise.all([
       getMyPlaylists(token),
       listSchedules(user.id),
-      recentRuns(user.id),
       canLiked ? likedTotal(token).catch(() => null) : null,
     ]);
     const likedSchedule = schedules.find((s) => s.playlist_id === LIKED_ID);
@@ -115,7 +114,6 @@ export async function GET() {
             };
           }),
       ],
-      runs,
     });
   } catch (e) {
     if (e instanceof ReauthRequired) {

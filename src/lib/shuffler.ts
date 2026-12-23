@@ -12,6 +12,7 @@ import {
   LIKED_NAME,
   moveItem,
   playlistTotal,
+  type OnRows,
   type PlaylistInfo,
   QuotaExceeded,
   replacePlaylistItems,
@@ -26,7 +27,17 @@ export interface ShuffleRequest {
   playlistName: string;
   seed: string;
   trigger: "manual" | "daily";
+  onProgress?: OnProgress;
 }
+
+/** Told how far along a shuffle is, 0–1. Only for show: nothing it does can stop the shuffle. */
+export type OnProgress = (fraction: number) => void;
+
+const reporter = (onProgress?: OnProgress) => (from: number, to: number) => (done: number, total: number) => {
+  try {
+    onProgress?.(from + (to - from) * Math.min(1, total > 0 ? done / total : 1));
+  } catch {}
+};
 
 export interface ShuffleResult {
   trackCount: number;
@@ -167,8 +178,8 @@ export async function resolveSource(userId: string, playlistId: string, playlist
   return { playlistId: id, playlistName: name };
 }
 
-async function readShufflable(token: string, playlistId: string, seed: string) {
-  const entries = await getPlaylistEntries(token, playlistId);
+async function readShufflable(token: string, playlistId: string, seed: string, onRows: OnRows) {
+  const entries = await getPlaylistEntries(token, playlistId, onRows);
   // Local files can't be added by apps, and removed/unavailable rows have no URI: both are skipped.
   const uris = entries.filter((e) => !e.isLocal && e.uri).map((e) => e.uri!);
   if (uris.length === 0) throw new ShuffleRefused("This playlist has no shufflable tracks.");
@@ -187,6 +198,10 @@ async function readShufflable(token: string, playlistId: string, seed: string) {
  *   by name for this; with no original, its cover is left alone.
  */
 export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
+  // Reading and writing take about as long as each other; the rest is a handful of quick calls and the cover.
+  const span = reporter(req.onProgress);
+  const reading = span(0.04, 0.45);
+  const writing = span(0.5, 0.92);
   const token = await accessTokenFor(req.userId);
   const tz = (await getUser(req.userId))?.tz;
   const src = await resolveSource(req.userId, req.playlistId, req.playlistName);
@@ -194,12 +209,12 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   const picked = mine.find((p) => p.id === src.playlistId);
 
   if (picked && picked.owner.id === req.userId && isCopyName(picked.name)) {
-    const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed);
+    const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed, reading);
     await updatePlaylistDetails(token, picked.id, {
       name: copyName(picked.name),
       description: description(req.seed, tz, await getSchedule(req.userId, picked.id)),
     });
-    await replacePlaylistItems(token, picked.id, shuffled);
+    await replacePlaylistItems(token, picked.id, shuffled, writing);
     // No record of its original, so find it by name to take the cover from. Never reuse the copy's
     // own image: it may already be one of ours, and dimming it again would stack.
     const base = baseName(picked.name);
@@ -211,7 +226,7 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     return { trackCount: shuffled.length, skipped, targetPlaylistId: picked.id, seed: req.seed, cover };
   }
 
-  const { shuffled, skipped } = await readShufflable(token, src.playlistId, req.seed);
+  const { shuffled, skipped } = await readShufflable(token, src.playlistId, req.seed, reading);
   await ensureSchedule(req.userId, src.playlistId, src.playlistName);
   const schedule = await getSchedule(req.userId, src.playlistId);
   const existing = schedule?.target_playlist_id;
@@ -244,7 +259,7 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   if (targetId === src.playlistId) throw new Error("Refusing to write to the original playlist.");
   if (targetId !== existing) await setTargetPlaylist(req.userId, src.playlistId, targetId);
 
-  await replacePlaylistItems(token, targetId, shuffled);
+  await replacePlaylistItems(token, targetId, shuffled, writing);
   const sourceImage =
     src.playlistId === LIKED_ID ? LIKED_COVER : (mine.find((p) => p.id === src.playlistId)?.images?.[0]?.url ?? null);
   const cover = req.trigger === "manual" || created ? await setCover(token, targetId, sourceImage) : "skipped";
@@ -302,6 +317,7 @@ export interface InPlaceRequest {
   /** When carrying on: the playlist's snapshot and row count after the last call. */
   snapshot?: string;
   total?: number;
+  onProgress?: OnProgress;
 }
 
 export interface InPlaceProgress {
@@ -335,6 +351,7 @@ export async function shuffleInPlace(req: InPlaceRequest, budgetMs: number): Pro
     throw new ShuffleRefused("The playlist changed while it was being shuffled, so Truffle stopped part-way. Shuffle it again to mix it fully.");
   if (total < 2) throw new ShuffleRefused("This playlist is too short to shuffle.");
 
+  const moved = reporter(req.onProgress)(0, 1);
   const moves = inPlaceMoves(total, req.seed);
   let snapshot = p.snapshot_id;
   let i = req.step;
@@ -343,6 +360,7 @@ export async function shuffleInPlace(req: InPlaceRequest, budgetMs: number): Pro
     const j = moves[i];
     if (j !== i) snapshot = (await moveItem(token, p.id, j, i, snapshot)).snapshot_id ?? snapshot;
     i++;
+    moved(i, moves.length);
   } while (i < moves.length && Date.now() - started < budgetMs);
 
   const done = i >= moves.length;
