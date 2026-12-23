@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeEqual } from "@/lib/crypto";
-import { dueSchedules } from "@/lib/db";
+import { dueSchedules, enabledSchedules } from "@/lib/db";
 import { env } from "@/lib/env";
 import { newSeed } from "@/lib/shuffle";
 import { runAndRecord } from "@/lib/shuffler";
@@ -8,9 +8,10 @@ import { runAndRecord } from "@/lib/shuffler";
 export const maxDuration = 300;
 
 /**
- * Reshuffles every playlist that's due. Triggered hourly by GitHub Actions (.github/workflows/cron.yml)
+ * Reshuffles every playlist that's due. Triggered about hourly by GitHub Actions (.github/workflows/cron.yml)
  * and daily by Vercel Cron as a backup (vercel.json; Hobby only allows daily). Each run gets a fresh
- * random seed, stored in history so any order can be replayed.
+ * random seed, stored in history so any order can be replayed. `enabled` in the reply tells "nothing due"
+ * apart from "nobody has auto reshuffle on".
  */
 export async function GET(req: NextRequest) {
   const secret = env().CRON_SECRET;
@@ -44,5 +45,5 @@ export async function GET(req: NextRequest) {
   }
 
   const remaining = (await dueSchedules(now, 1)).length > 0;
-  return NextResponse.json({ at: new Date(now).toISOString(), ok, failed, quotaHit, remaining });
+  return NextResponse.json({ at: new Date(now).toISOString(), ok, failed, quotaHit, remaining, enabled: await enabledSchedules() });
 }

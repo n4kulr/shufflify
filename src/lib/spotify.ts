@@ -83,12 +83,12 @@ async function tokenRequest(body: Record<string, string>, clientId?: string | nu
     body: new URLSearchParams(body),
     cache: "no-store",
   });
-  const json = await res.json().catch(() => ({}));
   if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
     if (json.error === "invalid_grant") throw new ReauthRequired("Spotify access expired or was revoked. Log in to Truffle again.");
     throw new SpotifyError(res.status, json.error_description ?? json.error ?? `token request failed (${res.status})`);
   }
-  return json as TokenResponse;
+  return (await res.json()) as TokenResponse;
 }
 
 export const exchangeCode = (code: string, own?: { clientId: string; verifier: string }) =>

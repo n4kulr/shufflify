@@ -1,15 +1,20 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { upsertSchedule } from "@/lib/db";
-import { getSessionUserId } from "@/lib/session";
-import { resolveSource } from "@/lib/shuffler";
+import { clearSession, getSessionUser } from "@/lib/session";
+import { resolveSource, syncAutoNote } from "@/lib/shuffler";
 
 /** An automatic reshuffle repeats every 1 hour to 60 days (in whole hours). */
 const MAX_HOURS = 60 * 24;
 
 /** Turn the automatic reshuffle on/off for a playlist, optionally setting how often it repeats. */
 export async function PUT(req: NextRequest) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+  // A valid cookie isn't enough: with the account gone, the schedule would never run.
+  const user = await getSessionUser();
+  if (!user) {
+    await clearSession();
+    return NextResponse.json({ error: "Your session ended. Log in again." }, { status: 401 });
+  }
+  const userId = user.id;
 
   const body = await req.json().catch(() => null);
   const playlistId = typeof body?.playlistId === "string" ? body.playlistId : "";
@@ -23,5 +28,6 @@ export async function PUT(req: NextRequest) {
   // A "[shuffled]" copy's daily switch belongs to the playlist it was made from.
   const src = await resolveSource(userId, playlistId, playlistName);
   await upsertSchedule(userId, src.playlistId, src.playlistName, body.enabled, every);
+  after(() => syncAutoNote(userId, src.playlistId));
   return NextResponse.json({ ok: true });
 }

@@ -1,4 +1,5 @@
-import { ensureSchedule, getSchedule, getUser, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
+import { type Schedule, ensureSchedule, getSchedule, getUser, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
+import { everyText } from "./interval";
 import { badgedCover, LIKED_COVER, shuffledCover } from "./cover";
 import { inPlaceMoves, shuffle } from "./shuffle";
 import {
@@ -57,22 +58,48 @@ export function baseName(name: string) {
     else return name;
   }
 }
+const SHUFFLED_AT_OPTS: Intl.DateTimeFormatOptions = {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+};
+const UTC_FORMATTER = new Intl.DateTimeFormat("en-GB", { ...SHUFFLED_AT_OPTS, timeZone: "UTC" });
+const TZ_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function shuffledAtFormatter(tz?: string | null): Intl.DateTimeFormat {
+  if (!tz || tz === "UTC") return UTC_FORMATTER;
+  let fmt = TZ_FORMATTERS.get(tz);
+  if (!fmt) {
+    try {
+      fmt = new Intl.DateTimeFormat("en-GB", { ...SHUFFLED_AT_OPTS, timeZone: tz });
+      if (TZ_FORMATTERS.size < 200) TZ_FORMATTERS.set(tz, fmt);
+    } catch {
+      return UTC_FORMATTER;
+    }
+  }
+  return fmt;
+}
+
 /** "16/12 17:23" in the user's own time zone (UTC if we don't know it, or it's not a real zone). */
 export function shuffledAt(now: Date, tz?: string | null) {
-  const opts: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
-  let parts: Intl.DateTimeFormatPart[];
-  try {
-    parts = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: tz || "UTC" }).formatToParts(now);
-  } catch {
-    parts = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: "UTC" }).formatToParts(now);
-  }
+  const parts = shuffledAtFormatter(tz).formatToParts(now);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("day")}/${get("month")} ${get("hour")}:${get("minute")}`;
 }
 
-/** e.g. "truly shuffled by truffle.me.uk · play with shuffle off! · seed: neon-4 · last shuffled: 16/12 17:23" (Spotify drops line breaks). */
-const description = (seed: string, tz?: string | null) =>
-  `truly shuffled by truffle.me.uk · play with shuffle off! · seed: ${seed} · last shuffled: ${shuffledAt(new Date(), tz)}`;
+type Auto = Pick<Schedule, "enabled" | "interval_hours"> | undefined;
+/** A note with its ending set to " · auto shuffle: every day", or with none when auto reshuffle is off. */
+export const withAuto = (note: string, s: Auto) =>
+  note.replace(/ · auto shuffle: every [^·]*$/, "") + (s?.enabled ? ` · auto shuffle: every ${everyText(s.interval_hours || 24)}` : "");
+
+/**
+ * e.g. "truly shuffled by truffle.me.uk · play with shuffle off! · seed: neon-4 · last shuffled: 16/12 17:23
+ * · auto shuffle: every day" (Spotify drops line breaks).
+ */
+const description = (seed: string, tz?: string | null, auto?: Auto) =>
+  withAuto(`truly shuffled by truffle.me.uk · play with shuffle off! · seed: ${seed} · last shuffled: ${shuffledAt(new Date(), tz)}`, auto);
 
 const NOTE_START = "truly shuffled by truffle.me.uk";
 const DESCRIPTION_MAX = 300; // Spotify's limit
@@ -168,7 +195,10 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
 
   if (picked && picked.owner.id === req.userId && isCopyName(picked.name)) {
     const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed);
-    await updatePlaylistDetails(token, picked.id, { name: copyName(picked.name), description: description(req.seed, tz) });
+    await updatePlaylistDetails(token, picked.id, {
+      name: copyName(picked.name),
+      description: description(req.seed, tz, await getSchedule(req.userId, picked.id)),
+    });
     await replacePlaylistItems(token, picked.id, shuffled);
     // No record of its original, so find it by name to take the cover from. Never reuse the copy's
     // own image: it may already be one of ours, and dimming it again would stack.
@@ -183,7 +213,8 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
 
   const { shuffled, skipped } = await readShufflable(token, src.playlistId, req.seed);
   await ensureSchedule(req.userId, src.playlistId, src.playlistName);
-  const existing = (await getSchedule(req.userId, src.playlistId))?.target_playlist_id;
+  const schedule = await getSchedule(req.userId, src.playlistId);
+  const existing = schedule?.target_playlist_id;
   let targetId: string | undefined;
   let created = false;
 
@@ -203,10 +234,10 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     // Keep the copy's name in sync if the original was renamed.
     await updatePlaylistDetails(token, targetId, {
       name: copyName(src.playlistName),
-      description: description(req.seed, tz),
+      description: description(req.seed, tz, schedule),
     });
   } else {
-    targetId = (await createPlaylist(token, copyName(src.playlistName), description(req.seed, tz))).id;
+    targetId = (await createPlaylist(token, copyName(src.playlistName), description(req.seed, tz, schedule))).id;
     created = true;
   }
   // Hard guarantee: never overwrite the original.
@@ -218,6 +249,26 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     src.playlistId === LIKED_ID ? LIKED_COVER : (mine.find((p) => p.id === src.playlistId)?.images?.[0]?.url ?? null);
   const cover = req.trigger === "manual" || created ? await setCover(token, targetId, sourceImage) : "skipped";
   return { trackCount: shuffled.length, skipped, targetPlaylistId: targetId, seed: req.seed, cover };
+}
+
+/**
+ * After auto reshuffle is switched on, off or to another interval: say so in the copy's description
+ * now, rather than at its next shuffle. Best-effort. `playlistId` is the schedule's own playlist
+ * (see `resolveSource`); one with no copy yet gets it when the copy is made.
+ */
+export async function syncAutoNote(userId: string, playlistId: string): Promise<void> {
+  try {
+    const s = await getSchedule(userId, playlistId);
+    // A copy Truffle has no original for is scheduled, and reshuffled, as itself.
+    const copyId = s?.target_playlist_id ?? (s && isCopyName(s.playlist_name) ? s.playlist_id : null);
+    if (!copyId) return;
+    const token = await accessTokenFor(userId);
+    const old = plainDescription((await getPlaylist(token, copyId)).description);
+    const next = withAuto(old, s);
+    if (old.includes(NOTE_START) && next !== old) await updatePlaylistDetails(token, copyId, { description: next });
+  } catch (e) {
+    console.warn("auto shuffle note update failed", e);
+  }
 }
 
 /** runShuffle + bookkeeping (history row, schedule status). Never throws. */

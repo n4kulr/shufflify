@@ -17,7 +17,7 @@ const { encrypt } = await import("./crypto");
 const db = await import("./db");
 const { runAndRecord, runInPlaceAndRecord } = await import("./shuffler");
 const { applyMoves, inPlaceMoves, shuffle } = await import("./shuffle");
-const { plainDescription, withNote } = await import("./shuffler");
+const { plainDescription, syncAutoNote, withNote } = await import("./shuffler");
 const sharp = (await import("sharp")).default;
 const COVER_URL = "https://i.scdn.co/image/srccover";
 const COVER_PNG = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#e8d9b0" } }).png().toBuffer();
@@ -197,7 +197,7 @@ describe("already-shuffled playlists", () => {
     expect(again.ok && again.result.targetPlaylistId).toBe(copyId);
     expect(sp.playlists[copyId]).toEqual(shuffle(uris, "two"));
     expect(sp.details[copyId].name).toBe("🔀 Src");
-    expect(sp.details[copyId].description).toMatch(/^truly shuffled by truffle\.me\.uk · play with shuffle off! · seed: two · last shuffled: \d\d\/\d\d \d\d:\d\d$/);
+    expect(sp.details[copyId].description).toMatch(/^truly shuffled by truffle\.me\.uk · play with shuffle off! · seed: two · last shuffled: \d\d\/\d\d \d\d:\d\d · auto shuffle: every day$/);
     expect(sp.created.every((c) => c.name === "🔀 Src")).toBe(true);
     expect(sp.playlists[SRC]).toEqual(uris);
   });
@@ -377,5 +377,42 @@ describe("in-place description", () => {
     expect(out.length).toBeLessThanOrEqual(300);
     expect(out.endsWith(` · ${note}`)).toBe(true);
     expect(out).toContain("…");
+  });
+});
+
+describe("auto shuffle in the description", () => {
+  it("appears on automatic runs and follows the switch straight away", async () => {
+    const src = "autoSource00000000000";
+    const sp = fakeSpotify({ extra: [{ id: src, name: "Auto", uris: uris.slice(0, 5) }] });
+    await db.upsertSchedule("u1", src, "Auto", true, 72);
+    await syncAutoNote("u1", src); // no copy yet: nothing to write
+    expect(sp.calls).toEqual([]);
+
+    await runAndRecord({ userId: "u1", playlistId: src, playlistName: "Auto", seed: "a", trigger: "daily" });
+    const copy = (await db.getSchedule("u1", src))!.target_playlist_id!;
+    await runAndRecord({ userId: "u1", playlistId: src, playlistName: "Auto", seed: "b", trigger: "daily" });
+    const on = sp.details[copy].description!;
+    expect(on).toMatch(/seed: b · last shuffled: \d\d\/\d\d \d\d:\d\d · auto shuffle: every 3 days$/);
+
+    await db.upsertSchedule("u1", src, "Auto", true, 24);
+    await syncAutoNote("u1", src);
+    expect(sp.details[copy].description).toBe(on.replace("3 days", "day"));
+
+    await db.upsertSchedule("u1", src, "Auto", false);
+    await syncAutoNote("u1", src);
+    expect(sp.details[copy].description).toBe(on.replace(" · auto shuffle: every 3 days", ""));
+    expect(sp.details[src]).toBeUndefined(); // the original is never written to
+  });
+
+  it("covers a copy with no known original, and leaves descriptions that aren't Truffle's alone", async () => {
+    const orphan = "autoOrphan00000000000";
+    const sp = fakeSpotify({ extra: [{ id: orphan, name: "🔀 Lost", uris: uris.slice(0, 5) }] });
+    await db.upsertSchedule("u1", orphan, "🔀 Lost", true, 1);
+    sp.details[orphan] = { description: "my own words" };
+    await syncAutoNote("u1", orphan);
+    expect(sp.details[orphan].description).toBe("my own words");
+    await runAndRecord({ userId: "u1", playlistId: orphan, playlistName: "🔀 Lost", seed: "c", trigger: "daily" });
+    expect(sp.details[orphan].description).toMatch(/ · auto shuffle: every hour$/);
+    await db.upsertSchedule("u1", orphan, "🔀 Lost", false);
   });
 });

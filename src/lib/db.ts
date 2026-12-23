@@ -193,6 +193,9 @@ export const dueSchedules = (now: number, limit: number) =>
     [now + SLACK_MS, limit],
   );
 
+/** How many schedules are switched on, due or not. */
+export const enabledSchedules = async () => (await all<{ n: number }>(`SELECT COUNT(*) AS n FROM schedules WHERE enabled = 1`))[0].n;
+
 /** When a schedule's last run happened (ms), or null if it never ran. */
 export const lastRunAt = (s: Schedule) =>
   s.last_run_at ?? (s.last_run_date ? Date.parse(`${s.last_run_date}T06:00:00Z`) : null);

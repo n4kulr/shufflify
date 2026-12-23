@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import ShuffleDeck from "./ShuffleDeck";
 import Sketch from "./Sketch";
+import { everyText } from "@/lib/interval";
 import { Note, Paperclip, ShuffleArrows, Wordmark } from "./ui";
 
 interface PlaylistView {
@@ -57,12 +58,6 @@ const UNITS = [
   ["days", 24],
   ["weeks", 168],
 ] as const;
-/** 3 → "3 hours", 24 → "day", 336 → "2 weeks", 720 → "month". */
-function everyText(h: number) {
-  if (h === 720) return "month";
-  const [unit, n] = h % 168 === 0 ? ["week", h / 168] : h % 24 === 0 ? ["day", h / 24] : ["hour", h];
-  return n === 1 ? unit : `${n} ${unit}s`;
-}
 /** Short label for the card's corner badge. */
 function everyBadge(h: number) {
   const named: Record<number, string> = { 1: "hourly", 24: "daily", 168: "weekly", 720: "monthly" };
@@ -239,7 +234,7 @@ export default function Dashboard() {
       <footer>
         {data && <span>hi {data.user.name} ✿</span>}
         <form action="/api/auth/logout" method="post">
-          <button className="link">log out</button>
+          <button type="submit" className="link">log out</button>
         </form>
         <button className="link danger" onClick={deleteAccount}>
           delete my data
@@ -520,12 +515,19 @@ function Panel({ p, onClose, onChanged }: { p: PlaylistView; onClose: () => void
 
   async function setDaily(enabled: boolean, intervalHours?: number) {
     setBusy("schedule");
-    await fetch("/api/schedules", {
+    setMsg(null);
+    const res = await fetch("/api/schedules", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ playlistId: p.id, playlistName: p.name, enabled, intervalHours }),
-    });
+    }).catch(() => null);
     setBusy(null);
+    if (!res?.ok) {
+      const json = res ? await res.json().catch(() => ({})) : {};
+      if (res?.status === 401) window.location.href = `/?error=${encodeURIComponent(json.error ?? "Please log in again.")}`;
+      else setMsg({ ok: false, text: json.error ?? "Couldn’t save auto reshuffle. Try again." });
+      return;
+    }
     onChanged();
   }
 
@@ -842,7 +844,7 @@ function IntervalPicker({
               </option>
             ))}
           </select>
-          <button className="btn green" disabled={!ok}>
+          <button type="submit" className="btn green" disabled={!ok}>
             <Sketch />
             set
           </button>

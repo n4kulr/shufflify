@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Sketch from "../Sketch";
@@ -30,6 +31,24 @@ function Tick({ on }: { on?: boolean }) {
 
 function Field({ field, value, done, onCopied, hint }: { field: string; value: string; done?: boolean; onCopied: () => void; hint?: React.ReactNode }) {
   const [flash, setFlash] = useState(false);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
+
+  async function copyValue(e: React.MouseEvent<HTMLButtonElement>) {
+    // Inside the floating window, use that window's clipboard (it has focus, the page doesn't).
+    const nav = (e.currentTarget.ownerDocument.defaultView ?? window).navigator;
+    if (!nav.clipboard) return;
+    try {
+      await nav.clipboard.writeText(value);
+      onCopied();
+      setFlash(true);
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+      flashTimer.current = setTimeout(() => setFlash(false), 1500);
+    } catch {}
+  }
+
   return (
     <div className={`field ${done ? "done" : ""}`}>
       <div className="field-top">
@@ -37,19 +56,7 @@ function Field({ field, value, done, onCopied, hint }: { field: string; value: s
         <span className="field-name">{field}</span>
         {hint && <span className="field-hint">{hint}</span>}
       </div>
-      <button
-        type="button"
-        className="copy"
-        onClick={(e) => {
-          // Inside the floating window, use that window's clipboard (it has focus, the page doesn't).
-          const nav = (e.currentTarget.ownerDocument.defaultView ?? window).navigator;
-          nav.clipboard?.writeText(value).then(() => {
-            onCopied();
-            setFlash(true);
-            setTimeout(() => setFlash(false), 1500);
-          });
-        }}
-      >
+      <button type="button" className="copy" onClick={copyValue}>
         <Sketch />
         <code>{value}</code>
         <span className="copy-cta">{flash ? "copied ✓" : "copy"}</span>
@@ -82,7 +89,7 @@ function Paste({ id, setId, onGo }: { id: string; setId: (s: string) => void; on
         />
       </label>
       {id && !ok && <small className="paste-bad">that’s not it yet: a Client ID is 32 letters and numbers</small>}
-      <button className={`btn block ${ok ? "green" : ""}`} disabled={!ok}>
+      <button type="submit" className={`btn block ${ok ? "green" : ""}`} disabled={!ok}>
         <Sketch delay={0.35} />
         log in with spotify
       </button>
@@ -209,22 +216,32 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
   const [pip, setPip] = useState<Window | null>(null);
   const [canFloat, setCanFloat] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
+  const pRef = useRef<Progress>({});
+  const mounted = useRef(true);
 
   useEffect(() => {
+    mounted.current = true;
     setCanFloat(!!docPip());
     try {
-      setP(JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"));
+      const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") as Progress;
+      pRef.current = saved;
+      setP(saved);
     } catch {}
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
-  const mark = (k: Key, v = true) =>
-    setP((prev) => {
-      const next = { ...prev, [k]: v };
-      try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+  useEffect(() => () => pip?.close(), [pip]);
+
+  const mark = (k: Key, v = true) => {
+    const next = { ...pRef.current, [k]: v };
+    pRef.current = next;
+    setP(next);
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(next));
+    } catch {}
+  };
 
   // Pop out: Chrome floats the whole checklist (video, copy buttons, paste box) above every tab;
   // other browsers float just the video. This button does only that, so "open it" always opens Spotify
@@ -235,6 +252,10 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
       if (pip) return pip.close();
       dp.requestWindow({ width: 420, height: 720 })
         .then((w) => {
+          if (!mounted.current) {
+            w.close();
+            return;
+          }
           dress(w);
           w.addEventListener("pagehide", () => setPip(null));
           setPip(w);
@@ -277,9 +298,9 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
 
   return (
     <main className="setup">
-      <a href="/" className="setup-home" aria-label="truffle home">
+      <Link href="/" className="setup-home" aria-label="truffle home">
         <Wordmark />
-      </a>
+      </Link>
       <h1>one-time setup</h1>
       <p className="setup-why">
         Spotify only lets small apps have 5 users, so you make your own free key. 2 minutes, just once. (Needs Spotify Premium.)
