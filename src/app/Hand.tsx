@@ -164,7 +164,7 @@ function createHand(box: HTMLElement) {
     requestAnimationFrame(tick);
   }
 
-  /** Which card the mouse is over, by angle around the hand's pivot; steadier than the moving cards themselves. */
+  /** Which card the mouse or finger is over, by angle around the hand's pivot; steadier than the moving cards themselves. */
   function hovered(n: number) {
     if (busy || !mouse.free || !n) return -1;
     const cx = rect.left + rect.width / 2;
@@ -235,16 +235,27 @@ function createHand(box: HTMLElement) {
   box.closest(".scrim")?.addEventListener("scroll", measure, on);
   const ro = new ResizeObserver(measure);
   ro.observe(box.parentElement ?? box); // the page growing or shrinking moves the hand
+  let drop: ReturnType<typeof setTimeout> | undefined;
+  const point = (e: PointerEvent) => {
+    const over = e.target instanceof Element && !e.target.closest(".controls-wrap,.pin,button,.picker-scrim");
+    Object.assign(mouse, { x: e.clientX, y: e.clientY, free: over });
+    clearTimeout(drop);
+    if (!busy) wake();
+  };
+  const letGo = () => ((mouse.free = false), wake());
+  window.addEventListener("pointermove", point, on);
+  window.addEventListener("pointerdown", point, on); // a finger can riffle through the hand, or tap one card up
   window.addEventListener(
-    "pointermove",
+    "pointerup",
     (e) => {
-      const over = e.target instanceof Element && !e.target.closest(".controls-wrap,.pin,button,.picker-scrim");
-      Object.assign(mouse, { x: e.clientX, y: e.clientY, free: e.pointerType === "mouse" && over });
-      if (!busy) wake();
+      if (e.pointerType === "mouse") return;
+      clearTimeout(drop);
+      drop = setTimeout(letGo, 600); // stays up long enough to be read
     },
     on,
   );
-  document.documentElement.addEventListener("pointerleave", () => ((mouse.free = false), wake()), on);
+  window.addEventListener("pointercancel", letGo, on);
+  document.documentElement.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && letGo(), on);
 
   measure();
   // Dealt in from off the edge.
@@ -363,6 +374,7 @@ function createHand(box: HTMLElement) {
     },
     stop() {
       dead = true;
+      clearTimeout(drop);
       ab.abort();
       ro.disconnect();
     },

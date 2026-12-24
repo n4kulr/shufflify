@@ -56,9 +56,10 @@ const SIZE = 116; // one record
 const clamp = (v: number, by: number) => Math.max(-by, Math.min(by, v));
 
 /**
- * Three records that keep swapping places (being shuffled). With a mouse, drag one to put it in a
- * different spot (the others slide over to make room), or throw it: it rolls across the page,
- * bounces off the edges and hops home. Touch just scrolls past them.
+ * Three records that keep swapping places (being shuffled). Drag one to put it in a different spot
+ * (the others slide over to make room), or throw it: it rolls across the page, bounces off the
+ * edges and hops home. By touch, a sideways drag picks one up (up and down still scrolls the
+ * page) and a tap makes them trade places.
  */
 export default function VinylStack() {
   // order[slot] = which record sits in that slot
@@ -68,7 +69,7 @@ export default function VinylStack() {
   const resumeAt = useRef(0);
   const frame = useRef(0);
   // The record in hand (or in the air), in the stack's own pixels.
-  const grab = useRef<{ el: HTMLElement; dx: number; dy: number; x: number; y: number; vx: number; vy: number; t: number } | null>(null);
+  const grab = useRef<{ id: number; tap: boolean; x0: number; y0: number; el: HTMLElement; dx: number; dy: number; x: number; y: number; vx: number; vy: number; t: number } | null>(null);
 
   // Auto-shuffle: everyone moves one spot to the right; the rightmost wraps to the left.
   useEffect(() => {
@@ -96,17 +97,18 @@ export default function VinylStack() {
   }
 
   function down(rec: number, e: PointerEvent<HTMLSpanElement>) {
-    if (e.pointerType !== "mouse" || e.button !== 0 || grab.current) return;
+    if (e.button !== 0 || grab.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const { left, top, k } = box();
     const s = SLOTS[order.indexOf(rec)];
-    grab.current = { el: e.currentTarget, dx: (e.clientX - left) / k - s.x, dy: (e.clientY - top) / k - s.y, x: s.x, y: s.y, vx: 0, vy: 0, t: e.timeStamp };
+    grab.current = { id: e.pointerId, tap: e.pointerType !== "mouse", x0: e.clientX, y0: e.clientY, el: e.currentTarget, dx: (e.clientX - left) / k - s.x, dy: (e.clientY - top) / k - s.y, x: s.x, y: s.y, vx: 0, vy: 0, t: e.timeStamp };
     setHeld({ rec, flying: false });
   }
 
   function move(e: PointerEvent<HTMLSpanElement>) {
     const g = grab.current;
-    if (!g || !held || held.flying) return;
+    if (!g || g.id !== e.pointerId || !held || held.flying) return;
+    if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 8) g.tap = false;
     const { left, top, k } = box();
     const x = (e.clientX - left) / k - g.dx;
     const y = (e.clientY - top) / k - g.dy;
@@ -133,7 +135,11 @@ export default function VinylStack() {
 
   function up(e: PointerEvent<HTMLSpanElement>) {
     const g = grab.current;
-    if (!g || !held || held.flying) return;
+    if (!g || g.id !== e.pointerId || !held || held.flying) return;
+    if (g.tap && e.type === "pointerup") {
+      setOrder((o) => [o[2], o[0], o[1]]);
+      return land();
+    }
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (e.type === "pointercancel" || calm || e.timeStamp - g.t > 80 || Math.hypot(g.vx, g.vy) < 9) return land();
     setHeld({ rec: held.rec, flying: true });

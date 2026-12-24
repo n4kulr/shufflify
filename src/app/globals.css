@@ -155,7 +155,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 /* ── landing ────────────────────────────────────── */
 .landing { min-height: 100svh; max-width: 1060px; margin: 0 auto; padding: 48px 20px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; }
-.hero { position: relative; display: flex; flex-direction: column; align-items: center; padding-bottom: 16px; font-size: clamp(64px, 14vw, 176px); }
+.hero { touch-action: pan-y pinch-zoom; position: relative; display: flex; flex-direction: column; align-items: center; padding-bottom: 16px; font-size: clamp(64px, 14vw, 176px); }
 /* die-cut stickers beside the word: slapped on once, then still */
 .hero .sticker {
   position: absolute; overflow: visible;
@@ -179,7 +179,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 /* three records that keep trading places */
 .vinyl-stack { position: relative; z-index: 3; width: 230px; height: 166px; flex: none; }
 .vinyl {
-  position: absolute; left: 0; top: 0; width: 116px; height: 116px; touch-action: pan-y; -webkit-user-select: none; user-select: none;
+  position: absolute; left: 0; top: 0; width: 116px; height: 116px; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
   transition: translate 0.55s var(--pop), rotate 0.55s var(--pop), scale 0.15s var(--pop);
 }
 .vinyl.grabbed { scale: 1.08; transition: scale 0.15s var(--pop); }
@@ -286,6 +286,11 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
   .grid li:hover .tile::before { opacity: 0.35; }
 }
 .grid li .tile:active { transform: scale(0.98); }
+/* touch: cards tip with the scroll (--scroll-tilt), and the pressed one leans towards the finger */
+@media (hover: none) { .grid .tile { transform: perspective(850px) rotateX(var(--scroll-tilt, 0deg)); transition-duration: 0.26s; } }
+.grid li[data-touched] { z-index: 5; }
+.grid li[data-touched] .tile { transform: perspective(850px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(0.98); transition-duration: 0.12s; }
+.grid li[data-touched] .tile::before { opacity: 0.5; }
 .grid .cover { width: 100%; aspect-ratio: 1; border-radius: 2px; margin-bottom: 10px; }
 .tile.locked { filter: grayscale(1); opacity: 0.6; }
 
@@ -312,14 +317,15 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
   .crate li:hover:not(:last-child) { min-width: calc(var(--w) + 4px); }
   .crate li:hover .tile { transform: translateY(-10px); }
 }
-.crate li:has(:focus-visible):not(:last-child) { min-width: calc(var(--w) + 4px); }
+.crate li[data-open] .tile { transform: translateY(-10px); }
+.crate li:is([data-open], :has(:focus-visible)):not(:last-child) { min-width: calc(var(--w) + 4px); }
 .crate .tile-text { flex: none; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; width: 46px; padding: 10px 0 36px; writing-mode: vertical-rl; text-orientation: sideways; }
 .crate .tile-name { font-size: 15.5px; }
 .crate .tile-meta { flex: none; font-size: 11px; font-weight: 700; color: var(--ink); }
 .crate .cover { order: 1; flex: none; width: 240px; height: 240px; border-left: 2.3px solid var(--ink); }
 /* a dot on the spine; the full badge once there's room for it on the cover */
 .crate .stamp-badge { left: 17px; right: auto; top: auto; bottom: 19px; width: 12px; height: 12px; padding: 0; font-size: 0; }
-.crate li:is(:last-child, :hover, :has(:focus-visible)) .stamp-badge { left: 56px; top: 10px; bottom: auto; width: auto; height: auto; padding: 2px 8px; font-size: 10px; }
+.crate li:is(:last-child, :hover, [data-open], :has(:focus-visible)) .stamp-badge { left: 56px; top: 10px; bottom: auto; width: auto; height: auto; padding: 2px 8px; font-size: 10px; }
 .crate .bone { width: 12px; height: 55%; margin: 0; }
 .crate .bone.short { width: 9px; height: 20%; }
 .rail { position: relative; z-index: 6; height: 22px; margin: -22px -10px 0; border-radius: 4px; background: var(--kraft) var(--grain); }
@@ -338,6 +344,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 /* ── panel (selected playlist) ──────────────────── */
 .scrim {
   position: fixed; inset: 0; z-index: 50; overflow: hidden auto; overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom; /* sideways is for riffling through the hand */
   background:
     linear-gradient(var(--mat-major) 1px, transparent 1px) -1px -1px / 120px 120px,
     linear-gradient(90deg, var(--mat-major) 1px, transparent 1px) -1px -1px / 120px 120px,
@@ -520,7 +527,7 @@ footer .spacer { flex: 1; }
   .crate .tile-name { font-size: 14px; }
   .crate .tile-meta { display: none; }
   .crate .stamp-badge { left: 12px; }
-  .crate li:is(:last-child, :hover, :has(:focus-visible)) .stamp-badge { left: 44px; }
+  .crate li:is(:last-child, :hover, [data-open], :has(:focus-visible)) .stamp-badge { left: 44px; }
   .sheet { gap: 22px; padding-top: 50px; }
   .polaroid {
     display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: 14px; align-content: center;

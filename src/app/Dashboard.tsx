@@ -349,20 +349,67 @@ function useSlide(root: RefObject<HTMLElement | null>, view: View, items: Playli
 /** Records per crate: few enough that every spine stays wide enough to read and hit. */
 const CRATE = 10;
 
-/** The card under the mouse leans towards it, with a soft shine. */
+/** The card under the mouse or finger leans towards it, with a soft shine. */
 function lean(e: ReactPointerEvent<HTMLElement>) {
-  const li = e.pointerType === "mouse" && (e.target as Element).closest<HTMLElement>("li");
+  const li = (e.target as Element).closest<HTMLElement>("li");
   if (!li) return;
+  const touch = e.pointerType !== "mouse";
+  if (touch) li.dataset.touched = "";
+  const tilt = touch ? 2 : 1; // a fingertip hides most of the card, so it leans further
   const b = li.getBoundingClientRect();
   const x = (e.clientX - b.left) / b.width;
   const y = (e.clientY - b.top) / b.height;
   li.style.setProperty("--mx", `${x * 100}%`);
   li.style.setProperty("--my", `${y * 100}%`);
-  li.style.setProperty("--ry", `${(x - 0.5) * 10}deg`);
-  li.style.setProperty("--rx", `${(0.5 - y) * 8}deg`);
+  li.style.setProperty("--ry", `${(x - 0.5) * 10 * tilt}deg`);
+  li.style.setProperty("--rx", `${(0.5 - y) * 8 * tilt}deg`);
+}
+const unlean = (e: ReactPointerEvent<HTMLElement>) => {
+  delete (e.target as Element).closest<HTMLElement>("li")?.dataset.touched;
+};
+
+const noHover = () => window.matchMedia("(hover: none)").matches;
+
+/** Without a mouse to lean them, the grid's cards tip with the scroll and settle when it stops. */
+function useScrollTilt(on: boolean) {
+  const ref = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!on || !noHover() || calm()) return;
+    let y = window.scrollY;
+    let tilt = 0;
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    const set = (to: number) => {
+      if (to !== tilt) ref.current?.style.setProperty("--scroll-tilt", `${(tilt = to)}deg`);
+    };
+    const onScroll = () => {
+      const by = window.scrollY - y;
+      y = window.scrollY;
+      set(Math.round(Math.max(-14, Math.min(14, by * 0.5))));
+      clearTimeout(rest);
+      rest = setTimeout(() => set(0), 90);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      clearTimeout(rest);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [on]);
+  return ref;
+}
+
+/** By touch, the first tap on a spine slides that record open; true if that's all this tap should do. */
+function slideOpen(button: HTMLElement): boolean {
+  const li = button.closest("li")!;
+  if (!noHover() || !li.nextElementSibling || li.dataset.open !== undefined) return false;
+  li.closest("section")?.querySelectorAll<HTMLElement>("li[data-open]").forEach((other) => delete other.dataset.open);
+  li.dataset.open = "";
+  // Once it has slid open, bring all of it into view.
+  setTimeout(() => li.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "nearest", inline: "nearest" }), 300);
+  return true;
 }
 
 function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: View; onPick: (id: string, from: DOMRect) => void }) {
+  const gridRef = useScrollTilt(view === "grid");
   const card = (p: PlaylistView, i: number) => (
     <li key={p.id} data-id={p.id} style={{ "--spine": spine(p) } as CSSProperties}>
       <button
@@ -370,7 +417,11 @@ function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: Vi
         onPointerEnter={() => warmSongs(p)}
         onPointerDown={() => warmSongs(p)}
         onFocus={() => warmSongs(p)}
-        onClick={(e) => onPick(p.id, e.currentTarget.getBoundingClientRect())}
+        onClick={(e) => {
+          // detail is 0 for a keyboard or screen reader, which should go straight in
+          if (view === "crate" && e.detail > 0 && slideOpen(e.currentTarget)) return;
+          onPick(p.id, e.currentTarget.getBoundingClientRect());
+        }}
       >
         <Sketch delay={0.1 + Math.min(i, 24) * 0.025} />
         <Cover p={p} />
@@ -391,7 +442,12 @@ function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: Vi
   );
   if (view !== "crate")
     return (
-      <ul className={`playlists ${view}`} key={view} onPointerMove={view === "grid" ? lean : undefined}>
+      <ul
+        className={`playlists ${view}`}
+        key={view}
+        ref={gridRef}
+        {...(view === "grid" && { onPointerDown: lean, onPointerMove: lean, onPointerUp: unlean, onPointerCancel: unlean })}
+      >
         {items.map(card)}
       </ul>
     );

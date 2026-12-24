@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-/** Brush the big wordmark's crossing arrows with the mouse and they wobble like two strings. Renders nothing. */
+/** Brush the big wordmark's crossing arrows with the mouse or a finger and they wobble like two strings. Renders nothing. */
 export default function ArrowWobble() {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -45,16 +45,31 @@ export default function ArrowWobble() {
     };
 
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      Object.assign(mouse, { vx: mouse.vx * 0.5 + e.movementX * 0.5, vy: mouse.vy * 0.5 + e.movementY * 0.5, x: e.clientX, y: e.clientY });
+      const touch = e.pointerType !== "mouse";
+      // A finger landing plucks the strings; after that they follow how far it moved. (Not movementX: Safari leaves it at 0 for touch.)
+      const landed = touch && e.type === "pointerdown";
+      if (e.type === "pointerdown" && !landed) return;
+      const dx = landed ? 0 : touch ? e.clientX - mouse.x : e.movementX;
+      const dy = landed ? 24 : touch ? e.clientY - mouse.y : e.movementY;
+      Object.assign(mouse, { vx: mouse.vx * 0.5 + dx * 0.5, vy: mouse.vy * 0.5 + dy * 0.5, x: e.clientX, y: e.clientY });
       if (running || !(e.target instanceof Element && e.target.closest(".hero"))) return;
       running = true;
       last = performance.now();
       requestAnimationFrame(tick);
     };
+    // A lifted finger lets go of the strings.
+    const onLift = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") Object.assign(mouse, { x: -999, y: -999 });
+    };
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onMove, { passive: true });
+    window.addEventListener("pointerup", onLift);
+    window.addEventListener("pointercancel", onLift);
     return () => {
       dead = true;
+      window.removeEventListener("pointerdown", onMove);
+      window.removeEventListener("pointerup", onLift);
+      window.removeEventListener("pointercancel", onLift);
       window.removeEventListener("pointermove", onMove);
     };
   }, []);
