@@ -724,7 +724,9 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
     onChanged();
   }
 
-  const copyLink = msg?.link ?? (p.schedule?.copyId ? openUrl(p.schedule.copyId) : null);
+  // A copy opens itself; an original opens its copy, once there is one.
+  const copyLink = msg?.link ?? (p.copyOf ? openUrl(p.id) : p.schedule?.copyId ? openUrl(p.schedule.copyId) : null);
+  const done = msg?.ok ? msg : null;
 
   return (
     <div className={`scrim${closing ? " closing" : ""}${working ? " working" : ""}${!p.readable || songs?.length === 0 ? " bare" : ""}`}>
@@ -743,8 +745,8 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
             <Sketch delay={0.1} />
             <Cover p={p} />
             <span className="tile-name">{p.name}</span>
-            <span className="tile-meta">
-              {p.total} tracks · {auto ? everyBadge(every) : p.owned ? "yours" : `by ${p.owner}`}
+            <span className="tile-meta" aria-live="polite">
+              {done ? `✓ ${done.text}` : `${p.total} tracks · ${auto ? everyBadge(every) : p.owned ? "yours" : `by ${p.owner}`}`}
             </span>
           </div>
           <Paperclip className="clip" />
@@ -830,20 +832,21 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
                         {warm && <i className="warm-fill" aria-hidden />}
                         <span>open in Spotify ↗</span>
                       </a>
+                      {done && (
+                        <a className="btn coffee-btn" href={COFFEE_URL} target="_blank" rel="noreferrer">
+                          ☕ buy me a coffee
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>
 
-                {msg && (
+                {msg && (!msg.ok || msg.note) && (
                   <div className="after">
-                    <p className={`status ${msg.ok ? "good" : "bad"}`} role="status">
-                      {msg.ok ? "✓ " : ""}
-                      {msg.text}
-                    </p>
-                    {msg.ok && (
-                      <a className="btn coffee-btn" href={COFFEE_URL} target="_blank" rel="noreferrer">
-                        ☕ buy me a coffee
-                      </a>
+                    {!msg.ok && (
+                      <p className="status bad" role="status">
+                        {msg.text}
+                      </p>
                     )}
                     {msg.note === "noscope" && (
                       <small className="after-note">

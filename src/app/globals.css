@@ -378,8 +378,8 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
     var(--grain), #fffdf6;
 }
 /* after a shuffle: the result and the coffee ask, side by side as two soft pills */
-.after { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; animation: paste 0.3s var(--pop) both; }
-.status { margin: 0; padding: 7px 12px; border-radius: 999px; font: 700 13px/1.2 var(--mono); text-align: center; }
+.after { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 8px; animation: paste 0.3s var(--pop) both; }
+.status { display: flex; align-items: center; justify-content: center; margin: 0; padding: 7px 12px; border-radius: 999px; font: 700 13px/1.2 var(--mono); text-align: center; }
 .after > .status, .after > .coffee-btn { flex: 1 1 0; white-space: nowrap; }
 .status.good { background: rgba(31, 163, 80, 0.13); }
 .status.bad { background: rgba(255, 77, 61, 0.13); }
@@ -452,17 +452,19 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .pct { font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: left; }
 /* shuffle and its result stay together; the status line sits under both */
 .actions { display: flex; flex-direction: column; gap: 10px; }
-.open { display: flex; flex-direction: column; gap: 6px; }
+.open { display: flex; gap: 8px; }
+.open > .btn { flex: 1 1 0; min-width: 0; }
 .open .btn { font-size: 15px; padding: 11px 18px; background: #e6e2d8 var(--grain); }
 /* a fresh copy's link fills up while Spotify catches up, then lands */
 .open .btn > span { position: relative; z-index: 1; }
 .open .btn:not(.warming) > span { animation: land 0.35s var(--pop); }
-.open .btn.warming { cursor: progress; }
+.open .btn.warming { cursor: progress; background: #f3f0e8 var(--grain); }
 .open .btn.warming > span { opacity: 0.45; }
-.warm-fill { position: absolute; inset: 0; background: var(--hatch), var(--green); transform-origin: 0 50%; animation: warm var(--warm) cubic-bezier(0.3, 0.1, 0.3, 1) both; }
-@keyframes warm { from { transform: scaleX(0); } }
+.warm-fill { position: absolute; inset: 0; border-radius: inherit; background: #e6e2d8 var(--grain); animation: warm var(--warm) cubic-bezier(0.3, 0.1, 0.3, 1) both; }
+@keyframes warm { from { clip-path: inset(0 100% 0 0 round 14px); } to { clip-path: inset(0 0 0 0 round 14px); } }
 @keyframes land { from { transform: scale(0.85); opacity: 0.45; } }
 .coffee-btn { padding: 7px 12px; border-radius: 999px; background: var(--yellow) var(--grain); font-size: 13px; line-height: 1.2; }
+.open .coffee-btn { flex: 0 1 auto; border-radius: 14px; background: var(--yellow) var(--grain); animation: paste 0.3s var(--pop) both; }
 .locked-note { margin: 0; font-size: 15px; }
 
 /* Below the sheet, the hand runs off the bottom of the screen: blur it, then fade it into the mat, so it never ends on a hard line above Safari's toolbar. */
