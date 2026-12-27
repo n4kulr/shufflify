@@ -88,7 +88,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 @keyframes pen { to { stroke-dashoffset: 0; } }
 @property --edge { syntax: "*"; inherits: false; } /* each control gets its own outline, never its parent's */
 /* filled controls: no fill outside their own line. The clip would hide the focus ring, so the line turns blue instead. */
-.btn, .back, .search, .seg, .notice, .error, .tile, .polaroid, .controls, .picker, .sound, .hface, .meter-bar { clip-path: var(--edge, none); }
+.btn, .back, .search, .seg, .notice, .error, .tile, .polaroid, .controls, .picker, .sound, .hface { clip-path: var(--edge, none); }
 .btn:focus-visible, .back:focus-visible { outline: none; }
 .btn:focus-visible .sketch path, .back:focus-visible .sketch path, .search:focus-within .sketch path { stroke: var(--blue); }
 
@@ -449,18 +449,19 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .hback span svg { width: 52px; height: 52px; }
 .hbit { position: absolute; left: 50%; top: 0; z-index: 90; width: 26px; height: 26px; margin: -13px 0 0 -13px; opacity: 0; }
 .hbit svg { display: block; width: 100%; height: 100%; stroke-width: 4; }
-.deck-overlay { position: fixed; inset: 0; z-index: 60; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
-.deck-overlay.on { opacity: 1; visibility: visible; transition: opacity 0.2s; }
-.meter { position: absolute; left: 50%; top: min(100% - 92px, 50% + 130px); width: 300px; margin-left: -150px; }
-.meter-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; color: var(--on-mat); }
-.meter p { margin: 0; font: 500 20px var(--hand); }
-.meter b { font: 800 34px/1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.meter-bar { position: relative; height: 24px; border-radius: 9px; background: var(--paper); }
-.meter-bar i { position: absolute; inset: 0; background: var(--hatch), var(--green); transform-origin: 0 50%; transition: transform 0.12s linear; }
+.pct { font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: left; }
 /* shuffle and its result stay together; the status line sits under both */
 .actions { display: flex; flex-direction: column; gap: 10px; }
 .open { display: flex; flex-direction: column; gap: 6px; }
 .open .btn { font-size: 15px; padding: 11px 18px; background: #e6e2d8 var(--grain); }
+/* a fresh copy's link fills up while Spotify catches up, then lands */
+.open .btn > span { position: relative; z-index: 1; }
+.open .btn:not(.warming) > span { animation: land 0.35s var(--pop); }
+.open .btn.warming { cursor: progress; }
+.open .btn.warming > span { opacity: 0.45; }
+.warm-fill { position: absolute; inset: 0; background: var(--hatch), var(--green); transform-origin: 0 50%; animation: warm var(--warm) cubic-bezier(0.3, 0.1, 0.3, 1) both; }
+@keyframes warm { from { transform: scaleX(0); } }
+@keyframes land { from { transform: scale(0.85); opacity: 0.45; } }
 .coffee-btn { padding: 7px 12px; border-radius: 999px; background: var(--yellow) var(--grain); font-size: 13px; line-height: 1.2; }
 .locked-note { margin: 0; font-size: 15px; }
 
@@ -504,7 +505,6 @@ footer .spacer { flex: 1; }
   /* the playlist sheet: one screen on a phone, nothing hanging off the sides */
   .table { padding-top: 14px; }
   .hand { height: 140px; }
-  .meter { top: min(100% - 92px, 50% + 186px); }
   .peek { display: none; }
   .postmark, .postmark.high { left: 4px; right: auto; top: auto; bottom: 6px; margin-top: 0; width: 88px; }
   .sheet { gap: 22px; padding-top: 50px; }

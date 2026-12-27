@@ -65,6 +65,8 @@ const SHELF_KEY = "truffle:shuffled-count";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Long enough to feel the shuffle happen, even when Spotify answers instantly. */
 const MIN_SHUFFLE_MS = 2100;
+/** Spotify's apps take a few seconds to see a playlist that was just written, so its link waits that long. */
+const WARM_MS = 6000;
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A playlist's own colour, for its record's label. Always the same one. */
@@ -567,12 +569,16 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
   const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string; note?: string } | null>(null);
   const [closing, setClosing] = useState(false);
   const [songs, setSongs] = useState<Song[] | null>(null);
+  /** How much of the running shuffle is really done, 0–1. */
+  const progress = useRef(0);
   const [meter, setMeter] = useState<"run" | "done" | null>(null);
+  const pct = usePercent(meter, progress);
+  const [warm, setWarm] = useState(false);
+  const warmTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(warmTimer.current), []);
   const [stamped, setStamped] = useState<number | null>(null);
   const hand = useRef<HandControls>(null);
   const pinRef = useRef<HTMLDivElement>(null);
-  /** How much of the running shuffle is really done, 0–1. */
-  const progress = useRef(0);
   const working = busy === "shuffle";
   const sheetRef = useRef<HTMLDivElement>(null);
   const daily = !!p.schedule?.enabled;
@@ -623,7 +629,7 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
     document.body.style.overflow = "hidden";
     sheetRef.current?.focus();
     // Escape closes the interval picker first (it handles its own), then the panel; never a running shuffle.
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".picker, .deck-overlay.on") && close();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".picker, .scrim.working") && close();
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -658,6 +664,11 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
     setBusy(null);
     setMsg(out);
     if (!out.ok) return;
+    if (out.link) {
+      setWarm(true);
+      clearTimeout(warmTimer.current);
+      warmTimer.current = setTimeout(() => setWarm(false), WARM_MS);
+    }
     setStamped(Date.now());
     tone(90, 0.25, 0.35);
     onChanged();
@@ -795,13 +806,29 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
                   <button className="btn green lg block" disabled={busy !== null} onClick={() => (inPlace ? setConfirming(true) : shuffleNow())}>
                     <Sketch delay={0.35} />
                     <ShuffleArrows className="btn-icon" />
-                    {working ? "shuffling…" : p.copyOf ? "shuffle it again" : "shuffle it"}
+                    {working ? (
+                      <>
+                        shuffling… <span className="pct">{pct}%</span>
+                      </>
+                    ) : p.copyOf ? (
+                      "shuffle it again"
+                    ) : (
+                      "shuffle it"
+                    )}
                   </button>
 
                   {copyLink && (
                     <div className="open">
-                      <a className="btn block" href={copyLink} target="_blank" rel="noreferrer">
-                        open in Spotify ↗
+                      <a
+                        className={`btn block${warm ? " warming" : ""}`}
+                        href={warm ? undefined : copyLink}
+                        aria-disabled={warm}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ "--warm": `${WARM_MS}ms` } as CSSProperties}
+                      >
+                        {warm && <i className="warm-fill" aria-hidden />}
+                        <span>open in Spotify ↗</span>
                       </a>
                     </div>
                   )}
@@ -882,13 +909,12 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
         />
       )}
 
-      <Meter phase={meter} progress={progress} />
     </div>
   );
 }
 
-/** How much is left, over the dimmed table. Never runs ahead of the real progress, and eases between updates. */
-function Meter({ phase, progress }: { phase: "run" | "done" | null; progress: RefObject<number> }) {
+/** How much of the shuffle is done, in whole percent. Never runs ahead of the real progress, and eases between updates. */
+function usePercent(phase: "run" | "done" | null, progress: RefObject<number>) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (phase !== "run") return;
@@ -902,24 +928,7 @@ function Meter({ phase, progress }: { phase: "run" | "done" | null; progress: Re
     }, 60);
     return () => clearInterval(t);
   }, [phase, progress]);
-  const last = useRef(phase);
-  if (phase) last.current = phase; // keep the wording while it fades out
-  const pct = last.current === "done" ? 100 : shown;
-
-  return (
-    <div className={`deck-overlay${phase ? " on" : ""}`} role="status" aria-live="polite">
-      <div className="meter">
-        <div className="meter-row">
-          <p>{last.current === "done" ? "shuffled ✓" : "shuffling…"}</p>
-          <b aria-hidden>{pct}%</b>
-        </div>
-        <div className="meter-bar" role="progressbar" aria-label="Shuffling" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-          <i style={{ transform: `scaleX(${pct / 100})` }} />
-          <Sketch />
-        </div>
-      </div>
-    </div>
-  );
+  return phase === "done" ? 100 : shown;
 }
 
 /** What an in-place shuffle means, in plain words, with the how-it-works behind an ⓘ. */

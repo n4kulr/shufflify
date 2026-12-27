@@ -11,11 +11,11 @@ export interface Song {
 }
 
 export interface HandControls {
-  /** Gather the hand into a deck and keep riffling it until `finish`. */
+  /** Gather the hand into a deck where it's held and keep riffling it until `finish`. */
   start(): void;
-  /** Lay the new order out (or, if it failed, just pick the cards back up). Resolves once they're seen. */
+  /** Fan the new order back out face up (or, if it failed, leave that to `putAway`). Resolves once they're seen. */
   finish(ok: boolean, onLaidOut?: () => void): Promise<void>;
-  /** Back to the edge of the table. */
+  /** Back to an ordinary hand. */
   putAway(): Promise<void>;
 }
 
@@ -52,7 +52,7 @@ function mixed<T>(list: T[]): T[] {
 
 /**
  * A hand of the playlist's songs, held at the bottom of the screen (from the right on wide ones).
- * When a shuffle starts the cards are gathered face down, riffled, then laid out in a new order.
+ * When a shuffle starts the cards are gathered face down where they're held, riffled, then fanned back out in a new order.
  * Moved by springs in one animation loop, which stops whenever nothing is moving.
  */
 export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandControls> }) {
@@ -263,28 +263,33 @@ function createHand(box: HTMLElement) {
 
   // ── the shuffle ──
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-  const middle = () => window.innerHeight / 2 - rect.top - 30;
+  /** Where the deck sits while it's riffled: the middle of the hand, lifted a little further into view. */
+  const home = () =>
+    side ? { x: rect.width / 2 + 382 - REACH - 40, y: pivotY, r: -90 } : { x: 0, y: (phone ? 527 : 542) - REACH - 40, r: 0 };
   let finishing = false;
   let riffling: Promise<void> = Promise.resolve();
 
   async function riffle() {
     order.forEach((c) => (c.hold = 0));
+    const h = home();
+    /** A spot `along` the deck's long axis and `out` from the hand's edge, in the hand's own frame. */
+    const at = (along: number, out: number, r: number, z: number): Spot =>
+      side ? { x: h.x - out, y: h.y + along, r: h.r + r, f: 180, z, s: 1 } : { x: h.x + along, y: h.y - out, r, f: 180, z, s: 1 };
     for (let i = 0; i < order.length; i++) {
-      order[i].to = { x: i * 1.5, y: middle() - i * 2, r: 0, f: 180, z: order.length - i };
+      order[i].to = at(i * 1.5, i * 2, 0, order.length - i);
       await wait(32);
     }
     await wait(330);
-    box.classList.remove("side"); // the faces turn upright while nobody can see them
     while (!dead) {
       order = mixed(order);
       order.forEach((c, i) => {
         const way = i % 2 ? 1 : -1;
-        c.to = { x: way * (phone ? 78 : 104), y: middle() - i, r: way * 9, f: 180, z: i };
+        c.to = at(way * (phone ? 78 : 104), i, way * 9, i);
       });
       await wait(260);
       for (let i = 0; i < order.length && !dead; i++) {
-        order[i].to = { x: 0, y: middle() - i * 3, r: 0, f: 180, z: 10 + i };
-        order[i].v.y = -15;
+        order[i].to = at(0, i * 3, 0, 10 + i);
+        order[i].v[side ? "x" : "y"] = -15; // a little hop inwards
         tone(240 + i * 30, 0.06, 0.1, "square");
         await wait(50);
       }
@@ -298,18 +303,18 @@ function createHand(box: HTMLElement) {
   }
 
   function burst() {
-    const y = window.innerHeight / 2 - rect.top;
+    const { x: hx, y } = home();
     bits.forEach((b) => {
       const a = Math.random() * Math.PI * 2;
       const far = 90 + Math.random() * 130;
-      const x = Math.cos(a) * far;
+      const x = hx + Math.cos(a) * far;
       const up = Math.sin(a) * far - 60;
       const spin = (Math.random() - 0.5) * 360;
       b.animate(
         [
-          { transform: `translate(0px, ${y}px) scale(0.6)`, opacity: 1, easing: "cubic-bezier(0.2, 0.8, 0.4, 1)" },
+          { transform: `translate(${hx}px, ${y}px) scale(0.6)`, opacity: 1, easing: "cubic-bezier(0.2, 0.8, 0.4, 1)" },
           { transform: `translate(${x}px, ${y + up}px) rotate(${spin}deg)`, opacity: 1, offset: 0.55, easing: "ease-in" },
-          { transform: `translate(${x * 1.15}px, ${y + up + 150}px) rotate(${spin * 1.6}deg)`, opacity: 0 },
+          { transform: `translate(${hx + (x - hx) * 1.15}px, ${y + up + 150}px) rotate(${spin * 1.6}deg)`, opacity: 0 },
         ],
         { duration: 1000 },
       );
@@ -335,15 +340,11 @@ function createHand(box: HTMLElement) {
         return wait(600);
       }
       if (!ok) return;
-      for (let i = 0; i < order.length; i++) {
-        // One row on a wide screen; four over three on a phone.
-        const top = i < 4;
-        const mid = (order.length - 1) / 2;
-        const k = phone ? (top ? i - 1.5 : i - 4 - (order.length - 5) / 2) : i - mid;
-        order[i].to = phone
-          ? { x: k * Math.min(88, (rect.width - 126) / 3), y: middle() + (top ? -82 : 82), r: k * 3, f: 0, z: i, s: 0.86 }
-          : { x: k * 92, y: middle() + Math.abs(k) * 6, r: k * 3, f: 0, z: i };
-        tone(NOTES[i % 7], 0.35);
+      // Face up, one at a time, straight back into the hand in the new order.
+      for (const [i, c] of order.entries()) {
+        c.to = null;
+        if (!c.blank) tone(NOTES[i % 7], 0.35);
+        wake();
         await wait(60);
       }
       await wait(230);
@@ -354,18 +355,9 @@ function createHand(box: HTMLElement) {
     },
     async putAway() {
       if (dead) return;
-      if (side && !still) {
-        // Off the right edge, then back in as the new hand.
-        order.forEach((c) => (c.to = { x: rect.width / 2 + 260, y: c.at.y, r: c.at.r, f: c.at.f > 90 ? 180 : 0, z: 1 }));
-        await wait(300);
-        box.classList.add("side");
-        order.forEach((c) => {
-          Object.assign(c.at, { y: pivotY, r: -90, f: 0 });
-          c.v = zero();
-        });
-      }
       busy = false;
       for (const c of order) {
+        if (!c.to) continue;
         c.to = null;
         wake();
         if (!still) await wait(40);
