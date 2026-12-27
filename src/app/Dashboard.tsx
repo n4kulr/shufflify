@@ -38,8 +38,8 @@ interface Data {
   playlists: PlaylistView[];
 }
 
-type View = "grid" | "list" | "crate";
-const VIEWS: View[] = ["grid", "list", "crate"];
+type View = "grid" | "list";
+const VIEWS: View[] = ["grid", "list"];
 
 /** Automatic reshuffle intervals, in hours. */
 const PRESETS = [1, 3, 6, 12, 24, 72, 168, 336, 720];
@@ -67,7 +67,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MIN_SHUFFLE_MS = 2100;
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** A playlist's own colour, for its spine in the crate and its record's label. Always the same one. */
+/** A playlist's own colour, for its record's label. Always the same one. */
 const SPINES = ["#ff6fb5", "#4d8bff", "#f4e842", "#f3efe2", "#c9a27a", "#c9a7ff", "#ff7a5c"];
 function spine(p: PlaylistView) {
   if (p.liked) return "#1ed760";
@@ -336,7 +336,7 @@ function useSlide(root: RefObject<HTMLElement | null>, view: View, items: Playli
       const at = { x: b.left, y: b.top + window.scrollY };
       now.set(li.dataset.id!, at);
       const old = was.current.get(li.dataset.id!);
-      if (!old || view === "crate" || calm() || b.top > window.innerHeight * 1.5 || b.bottom < -300) return;
+      if (!old || calm() || b.top > window.innerHeight * 1.5 || b.bottom < -300) return;
       const x = old.x - at.x;
       const y = old.y - at.y;
       if (Math.abs(x) + Math.abs(y) > 2)
@@ -345,9 +345,6 @@ function useSlide(root: RefObject<HTMLElement | null>, view: View, items: Playli
     was.current = now;
   }, [root, view, items]);
 }
-
-/** Records per crate: few enough that every spine stays wide enough to read and hit. */
-const CRATE = 10;
 
 /** The card under the mouse or finger leans towards it, with a soft shine. */
 function lean(e: ReactPointerEvent<HTMLElement>) {
@@ -397,36 +394,21 @@ function useScrollTilt(on: boolean) {
   return ref;
 }
 
-/** By touch, the first tap on a spine slides that record open; true if that's all this tap should do. */
-function slideOpen(button: HTMLElement): boolean {
-  const li = button.closest("li")!;
-  if (!noHover() || !li.nextElementSibling || li.dataset.open !== undefined) return false;
-  li.closest("section")?.querySelectorAll<HTMLElement>("li[data-open]").forEach((other) => delete other.dataset.open);
-  li.dataset.open = "";
-  // Once it has slid open, bring all of it into view.
-  setTimeout(() => li.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "nearest", inline: "nearest" }), 300);
-  return true;
-}
-
 function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: View; onPick: (id: string, from: DOMRect) => void }) {
   const gridRef = useScrollTilt(view === "grid");
   const card = (p: PlaylistView, i: number) => (
-    <li key={p.id} data-id={p.id} style={{ "--spine": spine(p) } as CSSProperties}>
+    <li key={p.id} data-id={p.id}>
       <button
         className={`tile${p.readable ? "" : " locked"}`}
         onPointerEnter={() => warmSongs(p)}
         onPointerDown={() => warmSongs(p)}
         onFocus={() => warmSongs(p)}
-        onClick={(e) => {
-          // detail is 0 for a keyboard or screen reader, which should go straight in
-          if (view === "crate" && e.detail > 0 && slideOpen(e.currentTarget)) return;
-          onPick(p.id, e.currentTarget.getBoundingClientRect());
-        }}
+        onClick={(e) => onPick(p.id, e.currentTarget.getBoundingClientRect())}
       >
         <Sketch delay={0.1 + Math.min(i, 24) * 0.025} />
         <Cover p={p} />
         <span className="tile-text">
-          <span className="tile-name">{view === "crate" ? p.name.replace(/^🔀 /, "") : p.name}</span>
+          <span className="tile-name">{p.name}</span>
           <span className="tile-meta">
             {p.total} tracks{!p.owned && ` · ${p.owner}`}
           </span>
@@ -440,26 +422,16 @@ function PlaylistList({ items, view, onPick }: { items: PlaylistView[]; view: Vi
       </button>
     </li>
   );
-  if (view !== "crate")
-    return (
-      <ul
-        className={`playlists ${view}`}
-        key={view}
-        ref={gridRef}
-        {...(view === "grid" && { onPointerDown: lean, onPointerMove: lean, onPointerUp: unlean, onPointerCancel: unlean })}
-      >
-        {items.map(card)}
-      </ul>
-    );
-  const crates = Array.from({ length: Math.ceil(items.length / CRATE) }, (_, i) => items.slice(i * CRATE, (i + 1) * CRATE));
-  return crates.map((crate, i) => (
-    <div className="crate-box" key={i}>
-      <ul className="playlists crate">{crate.map(card)}</ul>
-      <div className="rail">
-        <Sketch />
-      </div>
-    </div>
-  ));
+  return (
+    <ul
+      className={`playlists ${view}`}
+      key={view}
+      ref={gridRef}
+      {...(view === "grid" && { onPointerDown: lean, onPointerMove: lean, onPointerUp: unlean, onPointerCancel: unlean })}
+    >
+      {items.map(card)}
+    </ul>
+  );
 }
 
 /** Shuffle noises, for whoever wants them. */
@@ -503,13 +475,6 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
           <circle cx="2" cy="3.5" r="1" />
           <circle cx="2" cy="8" r="1" />
           <circle cx="2" cy="12.5" r="1" />
-        </svg>
-      </button>
-      <button role="radio" aria-checked={view === "crate"} aria-label="Crate" onClick={() => onChange("crate")}>
-        <svg viewBox="0 0 16 16" aria-hidden>
-          <rect x="1" y="2.5" width="2.6" height="11" rx="0.5" />
-          <rect x="5.2" y="2.5" width="2.6" height="11" rx="0.5" />
-          <path d="M10.8 3.3l2.7 9.6" strokeWidth="3.2" />
         </svg>
       </button>
     </div>
@@ -611,6 +576,10 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
   const working = busy === "shuffle";
   const sheetRef = useRef<HTMLDivElement>(null);
   const daily = !!p.schedule?.enabled;
+  // The switch moves as soon as it's flipped; it goes back if the save fails, and follows the server once the library reloads.
+  const [flipped, setFlipped] = useState<boolean | null>(null);
+  useEffect(() => setFlipped(null), [daily]);
+  const auto = flipped ?? daily;
   const every = p.schedule?.intervalHours ?? 24;
   const [picking, setPicking] = useState(false);
   // Shuffle the playlist itself with moves, keeping every song's "date added". Off each time the panel opens.
@@ -727,6 +696,7 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
   async function setDaily(enabled: boolean, intervalHours?: number) {
     setBusy("schedule");
     setMsg(null);
+    setFlipped(enabled);
     const res = await fetch("/api/schedules", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -734,6 +704,7 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
     }).catch(() => null);
     setBusy(null);
     if (!res?.ok) {
+      setFlipped(null);
       const json = res ? await res.json().catch(() => ({})) : {};
       if (res?.status === 401) window.location.href = `/?error=${encodeURIComponent(json.error ?? "Please log in again.")}`;
       else setMsg({ ok: false, text: json.error ?? "Couldn’t save auto reshuffle. Try again." });
@@ -762,7 +733,7 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
             <Cover p={p} />
             <span className="tile-name">{p.name}</span>
             <span className="tile-meta">
-              {p.total} tracks · {daily ? everyBadge(every) : p.owned ? "yours" : `by ${p.owner}`}
+              {p.total} tracks · {auto ? everyBadge(every) : p.owned ? "yours" : `by ${p.owner}`}
             </span>
           </div>
           <Paperclip className="clip" />
@@ -857,33 +828,31 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
 
                 <hr className="perf" />
 
-                {(() => {
-                  const text = (
-                    <span className="row-text">
-                      auto reshuffle
-                      {daily && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <small className="bad">last one failed</small>}
-                    </span>
-                  );
-                  // Off: a switch. On: the switch's spot becomes "every 6 hours ▾"; turning off happens in its pop-up.
-                  return daily ? (
-                    <div className="row">
-                      {text}
-                      <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
-                        <span className="every-pre">every</span>
-                        {everyText(every)}
-                        <svg viewBox="0 0 12 12" className="every-caret" aria-hidden>
-                          <path d="M2.5 4.5 6 8l3.5-3.5" />
-                        </svg>
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="row toggle">
-                      {text}
-                      <input type="checkbox" checked={false} disabled={busy !== null} onChange={() => setDaily(true, every)} />
-                      <span className="switch" aria-hidden />
-                    </label>
-                  );
-                })()}
+                <div className="row">
+                  <label className="row-text toggle" htmlFor={`auto-${p.id}`}>
+                    auto reshuffle
+                    {auto && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <small className="bad">last one failed</small>}
+                  </label>
+                  {auto && (
+                    <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
+                      <span className="every-pre">every</span>
+                      {everyText(every)}
+                      <svg viewBox="0 0 12 12" className="every-caret" aria-hidden>
+                        <path d="M2.5 4.5 6 8l3.5-3.5" />
+                      </svg>
+                    </button>
+                  )}
+                  <label className="toggle switch-hit">
+                    <input
+                      id={`auto-${p.id}`}
+                      type="checkbox"
+                      checked={auto}
+                      disabled={busy !== null}
+                      onChange={(e) => setDaily(e.target.checked, e.target.checked ? every : undefined)}
+                    />
+                    <span className="switch" aria-hidden />
+                  </label>
+                </div>
               </>
             )}
           </div>
@@ -908,10 +877,6 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
           onPick={(h) => {
             setPicking(false);
             if (h !== every) setDaily(true, h);
-          }}
-          onOff={() => {
-            setPicking(false);
-            setDaily(false);
           }}
           onClose={() => setPicking(false)}
         />
@@ -1034,12 +999,10 @@ function Confirm({ title, yes, shuffle, onYes, onNo, children }: { title: string
 function IntervalPicker({
   value,
   onPick,
-  onOff,
   onClose,
 }: {
   value: number;
   onPick: (hours: number) => void;
-  onOff: () => void;
   onClose: () => void;
 }) {
   const start = [...UNITS].reverse().find(([, h]) => value % h === 0) ?? UNITS[0];
@@ -1094,9 +1057,6 @@ function IntervalPicker({
           </button>
         </form>
         {!ok && <small className="picker-note">pick 1 hour to 60 days</small>}
-        <button type="button" className="link danger picker-off" onClick={onOff}>
-          turn auto reshuffle off
-        </button>
       </div>
     </div>
   );
