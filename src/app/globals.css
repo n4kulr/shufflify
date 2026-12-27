@@ -467,10 +467,10 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 
 /* Below the sheet, the hand runs off the bottom of the screen: blur it, then fade it into the mat, so it never ends on a hard line above Safari's toolbar. */
 @media (max-width: 1199px) {
-  .scrim { --mat-fade: linear-gradient(transparent calc(100% - 150px), var(--mat) calc(100% - 30px)); }
-  .table { -webkit-mask-image: linear-gradient(#000 calc(100% - 72px), transparent); mask-image: linear-gradient(#000 calc(100% - 72px), transparent); }
+  .scrim { --mat-fade: linear-gradient(transparent calc(100% - 80px), var(--mat) calc(100% - 12px)); }
+  .table { -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent); mask-image: linear-gradient(#000 calc(100% - 36px), transparent); }
   .table::after {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: 62; height: 96px; pointer-events: none;
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: 62; height: 44px; pointer-events: none;
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     -webkit-mask-image: linear-gradient(transparent, #000 70%); mask-image: linear-gradient(transparent, #000 70%);
   }
