@@ -830,7 +830,7 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
                         style={{ "--warm": `${WARM_MS}ms` } as CSSProperties}
                       >
                         {warm && <i className="warm-fill" aria-hidden />}
-                        <span>open in Spotify ↗</span>
+                        <span>{done ? "Spotify ↗" : "open in Spotify ↗"}</span>
                       </a>
                       {done && (
                         <a className="btn coffee-btn" href={COFFEE_URL} target="_blank" rel="noreferrer">
