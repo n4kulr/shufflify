@@ -1,10 +1,14 @@
 import { after, NextResponse, type NextRequest } from "next/server";
-import { upsertSchedule } from "@/lib/db";
+import { getSchedule, upsertSchedule } from "@/lib/db";
 import { clearSession, getSessionUser } from "@/lib/session";
-import { resolveSource, syncAutoNote } from "@/lib/shuffler";
+import { newSeed } from "@/lib/shuffle";
+import { resolveSource, runAndRecord, syncAutoNote } from "@/lib/shuffler";
 
 /** An automatic reshuffle repeats every 1 hour to 60 days (in whole hours). */
 const MAX_HOURS = 60 * 24;
+
+// Room for the first automatic shuffle, which runs right after the switch is turned on.
+export const maxDuration = 300;
 
 /** Turn the automatic reshuffle on/off for a playlist, optionally setting how often it repeats. */
 export async function PUT(req: NextRequest) {
@@ -27,7 +31,13 @@ export async function PUT(req: NextRequest) {
 
   // A "[shuffled]" copy's daily switch belongs to the playlist it was made from.
   const src = await resolveSource(userId, playlistId, playlistName);
+  const wasOn = !!(await getSchedule(userId, src.playlistId))?.enabled;
   await upsertSchedule(userId, src.playlistId, src.playlistName, body.enabled, every);
-  after(() => syncAutoNote(userId, src.playlistId));
+  after(async () => {
+    // Switching it on shuffles now and starts the clock, instead of waiting hours for the next cron run.
+    if (body.enabled && !wasOn)
+      await runAndRecord({ userId, playlistId: src.playlistId, playlistName: src.playlistName, seed: newSeed(), trigger: "daily" });
+    await syncAutoNote(userId, src.playlistId);
+  });
   return NextResponse.json({ ok: true });
 }
