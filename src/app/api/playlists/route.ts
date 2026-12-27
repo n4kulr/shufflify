@@ -15,13 +15,14 @@ import {
   REFRESH_TOKEN_LIFETIME_MS,
 } from "@/lib/spotify";
 
-/** When the next automatic reshuffle will run (ms): the first hourly trigger after the interval is up. */
+/** When the next automatic reshuffle will run (ms): the first trigger after the interval is up. */
 function nextRun(s: Schedule): number {
   const hour = 3600_000;
-  const nextTrigger = Math.ceil(Date.now() / hour) * hour; // GitHub Actions fires at the top of each hour
+  const every = 15 * 60_000; // the Cloudflare cron trigger fires on every quarter hour
+  const nextTrigger = Math.ceil(Date.now() / every) * every;
   const last = lastRunAt(s);
   if (last === null) return nextTrigger;
-  return Math.max(nextTrigger, Math.ceil((last + Math.max(1, s.interval_hours || 24) * hour - 10 * 60_000) / hour) * hour);
+  return Math.max(nextTrigger, Math.ceil((last + Math.max(1, s.interval_hours || 24) * hour - 10 * 60_000) / every) * every);
 }
 
 const scheduleView = (s: Schedule, copyId: string | null) => ({

@@ -1,12 +1,8 @@
-# Vercel's Hobby plan only runs crons once a day, but auto reshuffles can repeat as often as hourly.
-# This pokes /api/cron; the endpoint reshuffles whatever is due, so extra pokes do nothing.
-# GitHub drops many scheduled runs (at the top of the hour only about 1 in 5 arrived), hence several tries an
-# hour, off the busy :00.
+# A manual "run the reshuffles now" button. The schedule lives in cron-worker/ (a Cloudflare cron trigger, every 15 minutes),
+# because GitHub dropped most scheduled runs. Only one trigger runs on a schedule: two runs at once could both rewrite a copy.
 # Needs the repo secret CRON_SECRET to match the Vercel env var of the same name.
-name: hourly reshuffle
+name: reshuffle now
 on:
-  schedule:
-    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 concurrency: reshuffle # never two at once, or a playlist could be shuffled twice
 jobs:

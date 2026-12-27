@@ -10,8 +10,8 @@ A truly random, seeded shuffle for your Spotify playlists. It can reshuffle them
   copy named `🔀 <playlist name>` (with the original's cover, darkened, under a shuffle icon), which it creates the first time and reuses afterwards. Local files are skipped,
   because Spotify doesn't let apps add them to playlists.
 - **Auto reshuffle:** turn it on and pick how often (every hour up to every 60 days). Each run uses a fresh random seed.
-  A GitHub Action (`.github/workflows/cron.yml`) calls `/api/cron` four times an hour (GitHub skips many), because Vercel Hobby crons run only daily; Vercel's daily cron stays as a backup.
-  The repo secret `CRON_SECRET` must match the Vercel env var.
+  A Cloudflare Worker (`cron-worker/`) calls `/api/cron` every 15 minutes; it's the only scheduled trigger, so two runs never overlap.
+  Its `CRON_SECRET` secret must match the Vercel env var (and the GitHub repo secret, for the manual "reshuffle now" workflow).
 - **Liked Songs** can be shuffled too, into a `🔀 Liked Songs` playlist (needs the `user-library-read` permission).
 
 Listen to the result with Spotify's own shuffle **off**.
@@ -78,5 +78,5 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron
    `APP_SECRET`, `DATABASE_URL=libsql://…`, `DATABASE_AUTH_TOKEN`, `CRON_SECRET`.
 4. Add the production redirect URI in the Spotify dashboard.
 
-`vercel.json` runs `/api/cron` daily at 06:00 UTC. Vercel's Hobby plan allows one run a day, which is all this needs. Each run works
+`cron-worker/` runs `/api/cron` every 15 minutes: `cd cron-worker && npx wrangler deploy`, then `npx wrangler secret put CRON_SECRET`. Each run works
 through as many due playlists as it can in 5 minutes. Playlists it doesn't reach are picked up on the next run.

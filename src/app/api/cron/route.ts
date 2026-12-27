@@ -8,8 +8,8 @@ import { runAndRecord } from "@/lib/shuffler";
 export const maxDuration = 300;
 
 /**
- * Reshuffles every playlist that's due. Triggered about hourly by GitHub Actions (.github/workflows/cron.yml)
- * and daily by Vercel Cron as a backup (vercel.json; Hobby only allows daily). Each run gets a fresh
+ * Reshuffles every playlist that's due. Triggered every 15 minutes by a Cloudflare cron trigger (cron-worker/),
+ * the only scheduled trigger, so two runs never overlap. Each run gets a fresh
  * random seed, stored in history so any order can be replayed. `enabled` in the reply tells "nothing due"
  * apart from "nobody has auto reshuffle on".
  */
