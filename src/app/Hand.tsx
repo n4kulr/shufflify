@@ -124,10 +124,11 @@ function createHand(box: HTMLElement) {
       const free = sheet ? rect.right - sheet.right - 12 : 0;
       // As far in as there's room for beside the sheet, up to showing whole cards.
       const inset = Math.max(48, Math.min(HALF + 14, free - HALF - PASSING));
+      const span = height + 120; // the end cards hang off the top and bottom, so the hand never stops short of a corner
       size = 1;
-      count = Math.min(cards.length, Math.max(BOTTOM_CARDS, Math.floor((height - 40) / 84) + 1));
-      gap = Math.min(132, (height - 40) / Math.max(1, count - 1));
-      R = Math.max(430, (height * height) / 640); // flat enough that the end cards are only ~80px further out
+      count = Math.min(cards.length, Math.max(BOTTOM_CARDS, Math.floor(span / 84) + 1));
+      gap = Math.min(140, span / Math.max(1, count - 1));
+      R = Math.max(430, (height * height) / 320); // flat enough that the hand is only ~40px further out at the corners
       pivot = { x: rect.width / 2 + R - inset, y: height / 2 };
     } else {
       const phone = rect.width < 640;
