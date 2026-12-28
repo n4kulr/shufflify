@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import Hand, { type HandControls } from "../Hand";
 import Sketch from "../Sketch";
-import { Wordmark } from "../ui";
+import { Paperclip, Wordmark } from "../ui";
 import { SETUP_SONGS } from "./songs";
 
 const CREATE_URL = "https://developer.spotify.com/dashboard/create";
@@ -20,6 +20,12 @@ const docPip = () => (typeof window !== "undefined" ? (window as unknown as { do
 /** What they've done so far. Copying a value ticks its row, so the checklist mostly fills itself in. */
 type Progress = { opened?: boolean; name?: boolean; desc?: boolean; redirect?: boolean; saved?: boolean };
 type Key = keyof Progress;
+const formDone = (p: Progress) => !!(p.name && p.desc && p.redirect && p.saved);
+
+/** The part of the demo video (seconds) that shows each thing being done. It loops while they do it. */
+type Clip = readonly [from: number, to: number];
+const WHOLE: Clip = [0, Infinity];
+const CLIPS = { name: [1.6, 5.2], desc: [6, 9.2], redirect: [9.8, 28], id: [28.9, 32.8] } satisfies Record<string, Clip>;
 
 function Tick({ on }: { on?: boolean }) {
   return (
@@ -31,13 +37,7 @@ function Tick({ on }: { on?: boolean }) {
   );
 }
 
-function Field({ field, value, done, onCopied, hint }: { field: string; value: string; done?: boolean; onCopied: () => void; hint?: React.ReactNode }) {
-  const [flash, setFlash] = useState(false);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-  }, []);
-
+function Field({ field, value, done, onCopied }: { field: string; value: string; done?: boolean; onCopied: () => void }) {
   async function copyValue(e: React.MouseEvent<HTMLButtonElement>) {
     // Inside the floating window, use that window's clipboard (it has focus, the page doesn't).
     const nav = (e.currentTarget.ownerDocument.defaultView ?? window).navigator;
@@ -45,25 +45,18 @@ function Field({ field, value, done, onCopied, hint }: { field: string; value: s
     try {
       await nav.clipboard.writeText(value);
       onCopied();
-      setFlash(true);
-      if (flashTimer.current) clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setFlash(false), 1500);
     } catch {}
   }
 
   return (
-    <div className={`field ${done ? "done" : ""}`}>
-      <div className="field-top">
-        <Tick on={done} />
-        <span className="field-name">{field}</span>
-        {hint && <span className="field-hint">{hint}</span>}
-      </div>
-      <button type="button" className="copy" onClick={copyValue}>
-        <Sketch />
+    <button type="button" className="field" onClick={copyValue}>
+      <Sketch />
+      <span className="field-text">
+        <b>{field}</b>
         <code>{value}</code>
-        <span className="copy-cta">{flash ? "copied ✓" : "copy"}</span>
-      </button>
-    </div>
+      </span>
+      {done ? <Tick on /> : <span className="copy-cta">copy</span>}
+    </button>
   );
 }
 
@@ -106,78 +99,117 @@ type GuideProps = {
   id: string;
   setId: (s: string) => void;
   onGo: (id: string) => void;
+  step: number;
+  setStep: (i: number) => void;
+  /** The button that floats the guide; the floating copy goes without. */
+  float?: React.ReactNode;
 };
 
-/** The three steps as a checklist. Rendered on the page and, when floated, in the mini window. */
-export function Guide({ redirectUri, p, mark, id, setId, onGo }: GuideProps) {
-  const formDone = !!(p.name && p.desc && p.redirect && p.saved);
-  const done = [!!p.opened, formDone, isId(id)];
-  const current = done.indexOf(false);
-  const cls = (i: number) => (done[i] ? "done" : i === current ? "now" : "");
-  const toggleForm = () => (["name", "desc", "redirect", "saved"] as Key[]).forEach((k) => mark(k, !formDone));
-
+/** One step at a time, on a notebook page. Rendered on the page and, when floated, in the mini window. */
+function Guide({ redirectUri, p, mark, id, setId, onGo, step, setStep, float }: GuideProps) {
+  const done = [!!p.opened, formDone(p), isId(id)];
   return (
-    <ol className="steps">
-      <li className={cls(0)}>
-        <Sketch />
-        <button type="button" className="step-num" onClick={() => mark("opened", !p.opened)} aria-label={done[0] ? "mark step 1 not done" : "mark step 1 done"}>
-          {done[0] ? <Tick on /> : 1}
-        </button>
-        <h2>open Spotify’s app page</h2>
-        <a className="btn green" href={CREATE_URL} target="_blank" rel="noreferrer" onClick={() => mark("opened", true)}>
-          <Sketch delay={0.2} />
-          open it ↗
-        </a>
-        <p>Log in with your Spotify. If it asks, accept the terms. You’ll land on a form called <b>Create app</b>.</p>
-      </li>
+    <div className="controls">
+      <Sketch delay={0.2} />
+      <nav className="step-nav" aria-label="Steps">
+        {done.map((d, i) => (
+          <button
+            key={i}
+            type="button"
+            className={d ? "done" : ""}
+            aria-current={i === step ? "step" : undefined}
+            aria-label={`Step ${i + 1}${d ? ", done" : ""}`}
+            onClick={() => setStep(i)}
+          >
+            {d && i !== step ? <Tick on /> : i + 1}
+          </button>
+        ))}
+      </nav>
 
-      <li className={cls(1)}>
-        <Sketch delay={0.1} />
-        <button type="button" className="step-num" onClick={toggleForm} aria-label={formDone ? "mark step 2 not done" : "mark step 2 done"}>
-          {formDone ? <Tick on /> : 2}
-        </button>
-        <h2>fill in the form, top to bottom</h2>
-        <div className="fields">
-          <Field field="App name" value="truffle" done={p.name} onCopied={() => mark("name")} />
-          <Field field="App description" value="shuffle" done={p.desc} onCopied={() => mark("desc")} />
-          <div className="field skip">
-            <div className="field-top">
-              <Tick on />
-              <span className="field-name">Website</span>
-              <span className="field-hint">leave it empty</span>
+      <div className="step" key={step}>
+        {step === 0 && (
+          <>
+            <h2>open Spotify’s app page</h2>
+            <p>
+              Spotify only lets small apps have 5 users, so you make your own free key. Log in, accept the terms if it asks, and
+              you’ll land on <b>Create app</b>.
+            </p>
+            <div className="actions">
+              <a className="btn green lg block" href={CREATE_URL} target="_blank" rel="noreferrer" onClick={() => mark("opened")}>
+                <Sketch delay={0.35} />
+                open it ↗
+              </a>
+              {float}
             </div>
-          </div>
-          <Field
-            field="Redirect URIs"
-            value={redirectUri}
-            done={p.redirect}
-            onCopied={() => mark("redirect")}
-            hint={
-              <>
-                <b>not</b> Website · then press <b>Add</b>
-              </>
-            }
-          />
-          <label className={`field check ${p.saved ? "done" : ""}`}>
-            <input type="checkbox" checked={!!p.saved} onChange={(e) => mark("saved", e.target.checked)} />
-            <Tick on={p.saved} />
-            <span>
-              tick <b>Web API</b> and the terms box, then press <b>Save</b>
-            </span>
-          </label>
-        </div>
-      </li>
+          </>
+        )}
 
-      <li className={cls(2)}>
-        <Sketch delay={0.2} />
-        <span className="step-num">{done[2] ? <Tick on /> : 3}</span>
-        <h2>paste your Client ID</h2>
-        <p className="lead">
-          After <b>Save</b>, Spotify shows your app. Copy the <b>Client ID</b> near the top (not the secret).
-        </p>
-        <Paste id={id} setId={setId} onGo={onGo} />
-      </li>
-    </ol>
+        {step === 1 && (
+          <>
+            <h2>fill in the form</h2>
+            <div className="fields">
+              <Field field="App name" value="truffle" done={p.name} onCopied={() => mark("name")} />
+              <Field field="App description" value="shuffle" done={p.desc} onCopied={() => mark("desc")} />
+              <div className="field skip">
+                <span className="field-text">
+                  <b>Website</b>
+                  <code>leave it empty</code>
+                </span>
+              </div>
+              <Field field="Redirect URIs, then press Add" value={redirectUri} done={p.redirect} onCopied={() => mark("redirect")} />
+              <label className="field check">
+                <Sketch />
+                <input type="checkbox" checked={!!p.saved} onChange={(e) => mark("saved", e.target.checked)} />
+                <span className="field-text">
+                  <b>tick Web API + terms, then Save</b>
+                </span>
+                <Tick on={p.saved} />
+              </label>
+            </div>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <h2>paste your Client ID</h2>
+            <p>
+              It’s near the top of the page you land on after <b>Save</b>. Not the secret.
+            </p>
+            <Paste id={id} setId={setId} onGo={onGo} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The demo video, looping only the part for whatever they're doing now. */
+function Demo({ clip, ref }: { clip: Clip; ref?: Ref<HTMLVideoElement> }) {
+  const own = useRef<HTMLVideoElement | null>(null);
+  const [from, to] = clip;
+  useEffect(() => {
+    if (own.current) own.current.currentTime = from;
+  }, [from]);
+  return (
+    <video
+      ref={(v) => {
+        own.current = v;
+        if (typeof ref === "function") ref(v);
+        else if (ref) ref.current = v;
+      }}
+      className="cover"
+      src={DEMO}
+      poster="/setup-demo.jpg"
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="auto"
+      onTimeUpdate={(e) => {
+        const v = e.currentTarget;
+        if (!v.seeking && (v.currentTime > to || v.currentTime < from - 0.5)) v.currentTime = from;
+      }}
+    />
   );
 }
 
@@ -240,16 +272,16 @@ function SetupHand({ ticked }: { ticked: number }) {
     was.current = ticked;
   }, [ticked, shuffle]);
 
-  return (
-    <div className="setup-hand" onClick={shuffle}>
-      <Hand songs={SETUP_SONGS} ref={hand} />
-    </div>
-  );
+  return <Hand songs={SETUP_SONGS} ref={hand} onClick={shuffle} />;
 }
 
 export default function Setup({ redirectUri, error }: { redirectUri: string; error?: string }) {
   const [id, setId] = useState("");
   const [p, setP] = useState<Progress>({});
+  const [step, setStep] = useState(0);
+  /** What they last copied, so the video shows where that goes. */
+  const [copied, setCopied] = useState<"name" | "desc" | "redirect" | null>(null);
+  const turn = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [pip, setPip] = useState<Window | null>(null);
   const [canFloat, setCanFloat] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -263,8 +295,10 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
       const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") as Progress;
       pRef.current = saved;
       setP(saved);
+      setStep(!saved.opened ? 0 : formDone(saved) ? 2 : 1);
     } catch {}
     return () => {
+      clearTimeout(turn.current);
       mounted.current = false;
     };
   }, []);
@@ -275,6 +309,11 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
     const next = { ...pRef.current, [k]: v };
     pRef.current = next;
     setP(next);
+    if (k === "name" || k === "desc" || k === "redirect") setCopied(k);
+    // The page turns itself once a step is done, after a moment to see the last tick land.
+    clearTimeout(turn.current);
+    if (k === "opened") setStep(1);
+    else if (v && formDone(next)) turn.current = setTimeout(() => setStep(2), 600);
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(next));
     } catch {}
@@ -331,55 +370,61 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
     window.focus();
   };
 
-  const guide = { redirectUri, p, mark, id, setId, onGo: go };
+  const goTo = (i: number) => {
+    clearTimeout(turn.current);
+    setStep(i);
+  };
+  const guide = { redirectUri, p, mark, id, setId, onGo: go, step, setStep: goTo };
+  const field = copied ?? (!p.name ? "name" : !p.desc ? "desc" : "redirect");
+  const clip = step === 0 ? WHOLE : step === 1 ? CLIPS[field] : CLIPS.id;
 
   return (
-    <main className="setup">
-      <Link href="/" className="setup-home" aria-label="truffle home">
-        <Wordmark />
-      </Link>
-      <h1>one-time setup</h1>
-      <p className="setup-why">
-        Spotify only lets small apps have 5 users, so you make your own free key. 2 minutes, just once. (Needs Spotify Premium.)
-      </p>
+    <main className="setup table">
+      <div className="sheet">
+        <Link href="/" className="setup-home" aria-label="truffle home">
+          <Wordmark />
+        </Link>
 
-      {error && (
-        <p className="error">
-          <Sketch />
-          {error}
+        {error && (
+          <p className="error">
+            <Sketch />
+            {error}
+          </p>
+        )}
+
+        <div className="pin">
+          <div className="polaroid">
+            <Sketch delay={0.1} />
+            <Demo clip={clip} ref={video} />
+            <h1 className="tile-name">one-time setup</h1>
+            <span className="tile-meta">2 minutes · needs Premium</span>
+          </div>
+          <Paperclip className="clip" />
+        </div>
+
+        <div className="controls-wrap">
+          <Guide
+            {...guide}
+            float={
+              <button type="button" className="btn block" onClick={popOut}>
+                <Sketch delay={0.4} />
+                <PopIcon /> {pip ? "close the float" : canFloat ? "float this guide" : "float the video"}
+              </button>
+            }
+          />
+        </div>
+
+        <p className="setup-skip">
+          nakul added you already? <a href="/api/auth/login?shared=1">skip this →</a>
         </p>
-      )}
+      </div>
 
       <SetupHand ticked={[p.opened, p.name, p.desc, p.redirect, p.saved, isId(id)].filter(Boolean).length} />
-
-      <div className="demo">
-        <Sketch />
-        <video ref={video} src={DEMO} poster="/setup-demo.jpg" autoPlay muted loop playsInline preload="auto" />
-        <button type="button" className="btn demo-pop" onClick={popOut}>
-          <Sketch delay={0.2} />
-          <PopIcon /> {pip ? "close the float" : canFloat ? "float this guide" : "pop it out"}
-        </button>
-      </div>
-      {canFloat && !pip && (
-        <p className="setup-tip">
-          tip: press <b>float this guide</b> first. It stays on top while you’re on Spotify, with the copy buttons right there.
-        </p>
-      )}
-
-      <Guide {...guide} />
-
-      <p className="setup-skip">
-        nakul added you already? <a href="/api/auth/login?shared=1">skip this →</a>
-      </p>
 
       {pip &&
         createPortal(
           <div className="pip">
-            <div className="pip-head">
-              <b>truffle setup</b>
-              <span>{[p.opened, p.name && p.desc && p.redirect && p.saved, isId(id)].filter(Boolean).length} of 3 done</span>
-            </div>
-            <video src={DEMO} autoPlay muted loop playsInline />
+            <Demo clip={clip} />
             <Guide {...guide} />
           </div>,
           pip.document.body,

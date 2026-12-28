@@ -59,7 +59,7 @@ function mixed<T>(list: T[]): T[] {
  * During a shuffle the cards stay in the hand and trade places.
  * Moved by springs in one animation loop, which stops whenever nothing is moving.
  */
-export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandControls> }) {
+export default function Hand({ songs, ref, onClick }: { songs: Song[]; ref: Ref<HandControls>; onClick?: () => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const engine = useRef<ReturnType<typeof createHand> | null>(null);
   const cards = songs.length ? Array.from({ length: Math.max(MOST_CARDS, songs.length) }, (_, i) => songs[i % songs.length]) : [];
@@ -83,7 +83,7 @@ export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandContr
   );
 
   return (
-    <div className="hand" ref={boxRef} aria-hidden>
+    <div className="hand" ref={boxRef} onClick={onClick} aria-hidden>
       {cards.map((c, i) => (
         <div key={i} className="hcard">
           <div className="hface">
@@ -128,7 +128,7 @@ function createHand(box: HTMLElement, songs: number) {
       const table = box.parentElement!;
       const height = table.clientHeight;
       const sheet = table.querySelector(".sheet")?.getBoundingClientRect();
-      const free = sheet ? rect.right - sheet.right - 12 : Infinity; // the setup page has plenty
+      const free = sheet ? rect.right - sheet.right - 12 : 0;
       // As far in as there's room for beside the sheet, up to showing whole cards. Side cards
       // are longer than that (see .side .hface), so one standing out of the hand still reaches the screen's edge.
       const inset = Math.max(48, Math.min(HALF, free - HALF - PASSING));
@@ -227,7 +227,7 @@ function createHand(box: HTMLElement, songs: number) {
   ro.observe(box.parentElement ?? box); // the page growing or shrinking moves the hand
   let drop: ReturnType<typeof setTimeout> | undefined;
   const point = (e: PointerEvent) => {
-    const over = e.target instanceof Element && !e.target.closest(".controls-wrap,.pin,button,.picker-scrim,.demo,.steps");
+    const over = e.target instanceof Element && !e.target.closest(".controls-wrap,.pin,button,.picker-scrim");
     Object.assign(mouse, { x: e.clientX, y: e.clientY, free: over });
     clearTimeout(drop);
     if (!busy) wake();

@@ -522,95 +522,87 @@ footer .spacer { flex: 1; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
-/* ── one-time setup (bring your own Spotify app) ── */
-.setup { max-width: 560px; margin: 0 auto; padding: 28px 20px 48px; color: var(--on-mat); }
-.setup-home { display: inline-block; text-decoration: none; }
-.setup h1 { margin: 28px 0 6px; font: 800 34px/1.1 var(--display); letter-spacing: -0.03em; }
-.setup-why { margin: 0 0 22px; opacity: 0.85; }
-.setup .error { color: var(--ink); margin: 0 0 18px; }
-.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
-.steps > li {
-  position: relative; background: var(--card) var(--grain); color: var(--ink);
-  border-radius: 14px; padding: 18px 20px 18px 62px; clip-path: var(--edge, none); transition: opacity 0.2s;
-}
-.steps > li.done > :not(.step-num, .sketch) { opacity: 0.55; }
-.step-num {
-  position: absolute; left: 18px; top: 16px; width: 30px; height: 30px; padding: 0; border-radius: 50%;
-  display: grid; place-items: center; background: var(--yellow); border: 2px solid var(--ink); color: var(--ink);
-  font: 800 16px var(--display); cursor: pointer;
-}
-span.step-num { cursor: default; }
-.steps > li.done .step-num { background: var(--green); }
-.step-num .tick { width: 18px; height: 18px; border: 0; background: none; }
-.steps > li.now .step-num { box-shadow: 0 0 0 4px rgba(244, 232, 66, 0.45); }
-.steps h2 { margin: 2px 0 12px; font: 800 19px/1.2 var(--display); letter-spacing: -0.01em; }
-.steps p { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
-.steps p.lead { margin: 0 0 4px; }
-.steps p b, .field b { color: var(--ink); }
-/* a hand of made-up songs to play with: tucked behind the video, or down the right edge on wide screens */
-.setup-hand { position: relative; z-index: 0; height: 104px; margin: -8px -20px 0; overflow-x: clip; pointer-events: none; } /* to the screen's edges on a phone, never wider */
-.setup-hand .hand { z-index: 0; height: 100%; }
-.setup-hand .hcard { pointer-events: auto; cursor: pointer; }
-.demo, .setup-tip, .steps { z-index: 1; }
-@media (min-width: 1200px) {
-  .setup-hand { position: fixed; inset: 0; height: auto; margin: 0; overflow: clip; }
-  .setup-hand .hand { height: 0; }
-}
-.setup-tip { margin: -6px 0 18px; font: 500 14px var(--hand); opacity: 0.9; }
+/* ── one-time setup (bring your own Spotify app) ──
+   Laid out like a picked playlist: polaroid, notebook page, hand of cards. */
+.setup.table { min-height: 100svh; }
+.setup .sheet { grid-template-columns: 460px minmax(0, 1fr); gap: 0 52px; width: min(940px, 100%); padding: 64px 0 40px; align-items: stretch; } /* both papers the same height */
+.setup-home { position: absolute; top: 0; left: 0; text-decoration: none; }
+.setup .error { grid-column: 1 / -1; margin: 0 0 24px; }
+.setup .pin { width: 100%; }
+.setup .polaroid { display: flex; height: 100%; padding: 16px 16px 20px; }
+.setup .polaroid .cover { width: 100%; aspect-ratio: 16 / 10; margin-bottom: 14px; object-fit: cover; background: #f4f4f4; }
+.setup h1 { margin: auto 0 0; font: 800 28px/1.2 var(--display); }
+.setup .polaroid .tile-meta { margin-bottom: auto; }
+.setup .controls { height: 100%; min-height: 424px; } /* as tall as step 2, so turning the page moves nothing */
+.setup .hcard { pointer-events: auto; cursor: pointer; }
+.setup-skip { grid-column: 2; margin: 28px 0 0; text-align: center; font: 500 14px var(--hand); color: var(--on-mat); }
 
-/* step 2 mirrors Spotify's form, field by field, so nothing lands in the wrong box */
-.fields { display: flex; flex-direction: column; gap: 12px; }
-.field-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 5px; }
-.field-name { font: 800 14px var(--display); }
-.field-hint { font-size: 12.5px; color: var(--muted); }
-.field.skip .field-name { color: var(--muted); }
-.field.skip .tick.on { background: #e6e2d8; color: var(--muted); }
-.tick {
-  flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
-  border: 2px solid #cfc9bb; color: transparent; transition: background 0.15s, border-color 0.15s;
+/* 1 ··· 2 ··· 3 */
+.step-nav {
+  display: flex; justify-content: space-between; color: rgba(18, 18, 18, 0.45);
+  background: radial-gradient(circle, currentColor 1.6px, transparent 2px) 0 50% / 12px 10px repeat-x;
 }
-.tick svg { width: 12px; height: 12px; }
-.tick.on { background: var(--green); border-color: var(--green); color: var(--ink); }
-.field.check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--muted); cursor: pointer; }
-.field.check .tick { margin-top: 1px; }
-.field.check input { position: absolute; opacity: 0; pointer-events: none; }
-.field.check:has(input:focus-visible) .tick { outline: 2px solid var(--blue); outline-offset: 2px; }
-.copy {
-  position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px;
-  background: #f1ede2; cursor: pointer; text-align: left; clip-path: var(--edge, none); transition: transform 0.18s var(--pop);
+.step-nav button {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 2px solid var(--ink); border-radius: 50%;
+  background: #fffdf6; box-shadow: 0 0 0 6px #fffdf6; color: var(--ink); font: 800 16px/1 var(--display); cursor: pointer; transition: transform 0.18s var(--pop), background 0.15s;
 }
-@media (hover: hover) { .copy:hover { transform: translateY(-2px); } }
-.copy:active { transform: translateY(1px); }
-.copy code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; font-size: 13px; }
+@media (hover: hover) { .step-nav button:hover { transform: translateY(-2px); } }
+.step-nav .done { background: var(--green); }
+.step-nav [aria-current] { background: var(--yellow); }
+.step-nav .tick { width: 20px; height: 20px; border: 0; background: none; }
+.step-nav .tick svg { width: 16px; height: 16px; }
+
+.step { flex: 1; display: flex; flex-direction: column; gap: 14px; animation: paste 0.3s var(--pop) both; }
+.step h2 { margin: 0; font: 800 22px/1.2 var(--display); letter-spacing: -0.01em; }
+.step p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.step p b { color: var(--ink); }
+.step .actions, .step .paste { margin-top: auto; }
+
+/* step 2 is Spotify's form, field by field: every row the same shape, whatever's on the right in one column */
+.fields { display: flex; flex-direction: column; gap: 8px; }
+.field {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 14px; border: 0; border-radius: 10px;
+  background: #f1ede2; color: var(--ink); text-align: left; cursor: pointer; clip-path: var(--edge, none); transition: transform 0.18s var(--pop);
+}
+@media (hover: hover) { .field:not(.skip):hover { transform: translateY(-2px); } }
+.field:not(.skip):active { transform: translateY(1px); }
+.field:focus-visible { outline: none; }
+.field:focus-visible .sketch path, .field:has(input:focus-visible) .sketch path { stroke: var(--blue); }
+.field-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.field-text b { font: 800 14px/1.2 var(--display); }
+.field code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.field.skip { border: 2px dashed #cfc9bb; background: none; padding: 5px 12px; cursor: default; }
+.field.skip b { color: var(--muted); }
+.field input { position: absolute; opacity: 0; pointer-events: none; }
 .copy-cta { flex: none; font: 700 12px var(--mono); color: #0f8a3c; }
-.paste { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-.paste .search { order: 0; width: 100%; background-color: #f1ede2; }
-.paste input { font-family: var(--mono); font-size: 15px; }
-.paste-bad { font-size: 12.5px; color: #b3261e; }
-.setup-skip { margin: 22px 0 0; text-align: center; font: 500 14px var(--hand); opacity: 0.85; }
-@media (max-width: 520px) {
-  .steps > li { padding: 16px 14px 16px 54px; }
-  .step-num { left: 12px; }
+.tick {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid #b8b1a0; color: transparent; transition: background 0.15s, border-color 0.15s;
 }
-/* clipped to its own pen line (like buttons), so the video's corners never poke past the outline */
-.demo { position: relative; margin: 0 0 18px; border-radius: 14px; background: #f4f4f4; aspect-ratio: 16 / 10; clip-path: var(--edge, none); }
-.demo video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 14px; }
-.demo-pop { position: absolute; right: 12px; top: 12px; padding: 8px 14px; font-size: 14px; }
-.demo-pop .btn-icon { width: 18px; height: 18px; }
-/* the floating mini guide (Chrome's Document Picture-in-Picture): same checklist, tighter */
+.tick svg { width: 14px; height: 14px; }
+.tick.on { background: var(--green); border-color: var(--green); color: var(--ink); animation: stamp 0.2s var(--pop); }
+.paste { display: flex; flex-direction: column; gap: 10px; }
+.paste .search { order: 0; width: 100%; background-color: #f1ede2; }
+.paste input { font-family: var(--mono); font-size: 16px; }
+.paste-bad { font-size: 12.5px; color: #b3261e; }
+@media (max-width: 1000px) and (min-width: 861px) { .setup .sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; } }
+@media (max-width: 860px) {
+  .setup .sheet { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0 0 auto; padding-bottom: 20px; }
+  .setup .controls-wrap { margin-top: 24px; }
+  .setup .controls { height: auto; min-height: 0; }
+  .setup-skip { grid-column: 1; }
+}
+@media (max-width: 640px) {
+  .setup .sheet { padding-top: 52px; }
+  .setup .polaroid { padding: 10px 10px 14px; }
+  .setup .polaroid .cover { margin-bottom: 10px; }
+  .setup h1.tile-name { align-self: start; font-size: 22px; }
+}
+/* the floating mini guide (Chrome's Document Picture-in-Picture): the video over the notebook page */
 .pip-body { min-height: 100vh; }
-.pip { padding: 12px 12px 18px; }
-.pip-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 10px; color: var(--on-mat); font-size: 13px; }
-.pip-head b { font: 800 17px var(--display); }
-.pip video { display: block; width: 100%; border-radius: 12px; margin-bottom: 12px; background: #f4f4f4; }
-.pip .steps { gap: 12px; }
-.pip .steps > li { padding: 14px 14px 14px 50px; }
-.pip .step-num { left: 12px; top: 12px; width: 26px; height: 26px; font-size: 14px; }
-.pip .steps h2 { font-size: 16px; margin-bottom: 10px; }
-.pip .steps p { font-size: 13px; }
-.pip .steps > li.done h2 { margin: 3px 0; }
-/* finished steps fold down to their title, so the step you're on is always in view */
-.pip .steps > li.done > :not(.step-num, .sketch, h2) { display: none; }
+.pip { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.pip video { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; background: #f4f4f4; }
+.pip .controls { padding: 18px 16px 18px 32px; gap: 16px; }
 
 /* Liked Songs: no cover from Spotify, so a green card with a heart */
 .cover.liked { display: grid; place-items: center; background: linear-gradient(135deg, var(--green-2), #7cf0a6); }
