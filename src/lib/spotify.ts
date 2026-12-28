@@ -268,21 +268,25 @@ export interface Song {
   image: string;
 }
 
-/** Up to `max` songs with distinct covers (about 300px) from the first 50 rows of a playlist. */
-export async function getSongs(token: string, playlistId: string, max = 7): Promise<Song[]> {
+/** Up to `max` songs with covers (about 300px) from the first 50 rows of a playlist: distinct covers first, then repeats. */
+export async function getSongs(token: string, playlistId: string, max = 16): Promise<Song[]> {
   type Img = { url: string; width?: number | null };
   type Obj = { name?: string; album?: { images?: Img[] }; images?: Img[] } | null;
   type Row = { item?: Obj; track?: Obj | boolean };
   const path = playlistId === LIKED_ID ? "/me/tracks?limit=50" : `/playlists/${playlistId}/items?limit=50&additional_types=track,episode`;
   const page = await api<{ items: Row[] }>(token, "GET", path);
   const songs = new Map<string, Song>();
+  const repeats: Song[] = [];
   for (const r of page.items ?? []) {
     const obj = r.item ?? (typeof r.track === "object" ? r.track : null);
     const imgs = obj?.album?.images ?? obj?.images ?? [];
     // Largest first; take the first that's ~300px or smaller, else the smallest there is.
     const pick = imgs.find((i) => (i.width ?? 0) <= 320) ?? imgs[imgs.length - 1];
-    if (pick?.url && !songs.has(pick.url)) songs.set(pick.url, { name: obj?.name ?? "", image: pick.url });
+    if (!pick?.url) continue;
+    const song = { name: obj?.name ?? "", image: pick.url };
+    if (songs.has(pick.url)) repeats.push(song);
+    else songs.set(pick.url, song);
     if (songs.size >= max) break;
   }
-  return [...songs.values()];
+  return [...songs.values(), ...repeats].slice(0, max);
 }

@@ -658,9 +658,12 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
     const out = inPlace ? await runInPlace() : await runCopy();
     const wait = MIN_SHUFFLE_MS - (Date.now() - started);
     if (out.ok && wait > 0) await sleep(wait);
-    await hand.current?.finish(out.ok, () => setMeter("done"));
+    await hand.current?.finish();
+    if (out.ok) {
+      setMeter("done");
+      await sleep(400); // long enough to see 100%
+    }
     setMeter(null);
-    await hand.current?.putAway();
     setBusy(null);
     setMsg(out);
     if (!out.ok) return;

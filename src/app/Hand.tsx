@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import Sketch from "./Sketch";
 import { tone } from "./sound";
-import { ShuffleArrows } from "./ui";
 
 export interface Song {
   name: string;
@@ -11,32 +10,31 @@ export interface Song {
 }
 
 export interface HandControls {
-  /** Gather the hand into a deck where it's held and keep riffling it until `finish`. */
+  /** Cards start trading places in the hand, and keep going until `finish`. */
   start(): void;
-  /** Fan the new order back out face up (or, if it failed, leave that to `putAway`). Resolves once they're seen. */
-  finish(ok: boolean, onLaidOut?: () => void): Promise<void>;
-  /** Back to an ordinary hand. */
-  putAway(): Promise<void>;
+  /** Resolves once every card has settled into its new place. */
+  finish(): Promise<void>;
 }
 
-const BLANKS = ["#ff6fb5", "#f4e842", "#c9a7ff", "#4d8bff", "#1ed760"];
-const BITS = ["#1ed760", "#f4e842", "#ff6fb5", "#c9a7ff"];
 const NOTES = [392, 440, 523, 587, 659, 784, 880];
-const DEG = 180 / Math.PI;
-/** Radius of the arc the cards are held on. */
-const REACH = 430;
-/** From here up the hand comes in from the right edge, so the bottom of the page stays clear. */
-const SIDE_MIN = 1200;
+/** Cards in the hand when it's held at the bottom; at the side, as many as the height has room for. */
+const BOTTOM_CARDS = 7;
+/** Matches the breakpoint in globals.css: from here up the hand comes in from the right edge. */
+const SIDE = "(min-width: 1200px)";
+/** Half a card, from the edge it's held by to the edge with the title. */
+const HALF = 96;
+/** How far a card stands out of the hand: when pointed at, and when passing over another. */
+const RAISED = 34;
+const PASSING = 40;
 
-type Axis = "x" | "y" | "r" | "f" | "h";
-type Spot = { x: number; y: number; r: number; f: number; z: number; s?: number };
+/** `s`: distance along the hand's arc from its middle. `o`: how far out of the hand. `h`: 0–1, pointed at. */
+type Axis = "s" | "o" | "h";
 interface Card {
   el: HTMLElement;
-  inner: HTMLElement;
-  blank: boolean;
   at: Record<Axis, number>;
   v: Record<Axis, number>;
-  to: Spot | null;
+  /** Out of the hand while trading places: over (+) or under (-) the others. */
+  lift: number;
   /** Frames to wait before moving, so they arrive one after another. */
   hold: number;
 }
@@ -51,18 +49,13 @@ function mixed<T>(list: T[]): T[] {
 }
 
 /**
- * A hand of the playlist's songs, held at the bottom of the screen (from the right on wide ones).
- * When a shuffle starts the cards are gathered face down where they're held, riffled, then fanned back out in a new order.
+ * A hand of the playlist's songs, held at the bottom of the screen, or filling the right edge on wide ones.
+ * During a shuffle the cards stay in the hand and trade places.
  * Moved by springs in one animation loop, which stops whenever nothing is moving.
  */
 export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandControls> }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const engine = useRef<ReturnType<typeof createHand> | null>(null);
-  // A playlist with next to no covers still gets a deck to shuffle: plain cards, out of sight until then.
-  const cards = useMemo(
-    () => (songs.length >= 4 ? songs : [...songs, ...BLANKS.slice(songs.length).map((color) => ({ color }))]),
-    [songs],
-  );
 
   useEffect(() => {
     const hand = createHand(boxRef.current!);
@@ -71,47 +64,29 @@ export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandContr
       engine.current = null;
       hand.stop();
     };
-  }, [cards]);
+  }, [songs]);
 
   useImperativeHandle(
     ref,
     () => ({
       start: () => engine.current?.start(),
-      finish: async (ok, onLaidOut) => engine.current?.finish(ok, onLaidOut),
-      putAway: async () => engine.current?.putAway(),
+      finish: async () => engine.current?.finish(),
     }),
     [],
   );
 
   return (
     <div className="hand" ref={boxRef} aria-hidden>
-      {cards.map((c, i) => (
-        <div key={i} className="hcard" data-blank={"color" in c ? "" : undefined}>
-          <div className="hcard-in">
-            <div className="hface">
-              <Sketch />
-              {"color" in c ? (
-                <span className="hblank" style={{ background: c.color }} />
-              ) : (
-                <div className="hsong">
-                  <span>{c.name}</span>
-                  <img src={c.image} alt="" draggable={false} />
-                </div>
-              )}
-            </div>
-            <div className="hface hback">
-              <Sketch />
-              <span>
-                <ShuffleArrows />
-              </span>
+      {songs.map((c, i) => (
+        <div key={i} className="hcard">
+          <div className="hface">
+            <Sketch />
+            <div className="hsong">
+              <span>{c.name}</span>
+              <img src={c.image} alt="" draggable={false} />
             </div>
           </div>
         </div>
-      ))}
-      {Array.from({ length: 8 }, (_, i) => (
-        <span key={`bit${i}`} className="hbit" style={{ color: BITS[i % BITS.length] }}>
-          <ShuffleArrows />
-        </span>
       ))}
     </div>
   );
@@ -120,33 +95,48 @@ export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandContr
 function createHand(box: HTMLElement) {
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ab = new AbortController();
-  const zero = () => ({ x: 0, y: 0, r: 0, f: 0, h: 0 });
   const cards: Card[] = [...box.querySelectorAll<HTMLElement>(".hcard")].map((el, i) => ({
     el,
-    inner: el.querySelector<HTMLElement>(".hcard-in")!,
-    blank: el.dataset.blank !== undefined,
-    at: zero(),
-    v: zero(),
-    to: null,
-    hold: 10 + i * 3,
+    at: { s: 0, o: -400, h: 0 }, // dealt in from off the edge
+    v: { s: 0, o: 0, h: 0 },
+    lift: 0,
+    hold: 10 + i * 2,
   }));
-  const bits = [...box.querySelectorAll<HTMLElement>(".hbit")];
+  /** The hand from one end to the other; cards past `count` wait out of sight. */
   let order = cards.slice();
 
   // ── where things are ──
   let rect = box.getBoundingClientRect();
   let side = false;
-  let phone = false;
-  let pivotY = 0; // side hand: the height it fans around, level with the polaroid
-  const size = () => (phone ? 0.8 : 1);
-  const step = () => (phone ? 7 : 9.5);
+  let size = 1;
+  let count = 0;
+  let gap = 0; // between neighbours, along the arc
+  let R = 430; // radius of the arc
+  let pivot = { x: 0, y: 0 }; // its centre, from the middle of the box's top edge
   const measure = () => {
     rect = box.getBoundingClientRect();
-    side = rect.width >= SIDE_MIN;
-    phone = rect.width < 640;
-    const pin = box.parentElement?.querySelector(".pin")?.getBoundingClientRect();
-    pivotY = pin ? pin.top + pin.height / 2 - rect.top : window.innerHeight / 2;
-    if (!busy) box.classList.toggle("side", side);
+    side = window.matchMedia(SIDE).matches;
+    box.classList.toggle("side", side);
+    if (side) {
+      const table = box.parentElement!;
+      const height = table.clientHeight;
+      const sheet = table.querySelector(".sheet")?.getBoundingClientRect();
+      const free = sheet ? rect.right - sheet.right - 12 : 0;
+      // As far in as there's room for beside the sheet, up to showing whole cards.
+      const inset = Math.max(48, Math.min(HALF + 14, free - HALF - PASSING));
+      size = 1;
+      count = Math.min(cards.length, Math.max(BOTTOM_CARDS, Math.floor((height - 40) / 84) + 1));
+      gap = Math.min(132, (height - 40) / Math.max(1, count - 1));
+      R = Math.max(430, (height * height) / 640); // flat enough that the end cards are only ~80px further out
+      pivot = { x: rect.width / 2 + R - inset, y: height / 2 };
+    } else {
+      const phone = rect.width < 640;
+      size = phone ? 0.8 : 1;
+      count = Math.min(cards.length, BOTTOM_CARDS);
+      gap = phone ? 52.5 : 71;
+      R = 430;
+      pivot = { x: 0, y: phone ? 527 : 542 };
+    }
     wake();
   };
 
@@ -165,16 +155,13 @@ function createHand(box: HTMLElement) {
   }
 
   /** Which card the mouse or finger is over, by angle around the hand's pivot; steadier than the moving cards themselves. */
-  function hovered(n: number) {
-    if (busy || !mouse.free || !n) return -1;
-    const cx = rect.left + rect.width / 2;
-    const dx = mouse.x - cx;
-    const dy = mouse.y - rect.top;
-    const out = side ? rect.width / 2 + 382 - dx : dx;
-    const up = side ? dy - pivotY : (phone ? 527 : 542) - dy;
-    const far = Math.hypot(out, up);
-    const i = (Math.atan2(side ? up : out, side ? out : up) * DEG) / step() + (n - 1) / 2;
-    return far > 320 && far < REACH + 100 * size() && i > -1 && i < n ? Math.max(0, Math.min(n - 1, Math.round(i))) : -1;
+  function hovered() {
+    if (busy || !mouse.free || !count) return -1;
+    const dx = mouse.x - (rect.left + rect.width / 2) - pivot.x;
+    const dy = mouse.y - rect.top - pivot.y;
+    const far = Math.hypot(dx, dy);
+    const i = ((side ? Math.atan2(dy, -dx) : Math.atan2(dx, -dy)) * R) / gap + (count - 1) / 2;
+    return far > R - 110 && far < R + 100 * size && i > -1 && i < count ? Math.max(0, Math.min(count - 1, Math.round(i))) : -1;
   }
 
   function tick(now: number) {
@@ -183,36 +170,22 @@ function createHand(box: HTMLElement) {
     last = now;
     let moving = busy;
 
-    const held = order.filter((c) => !c.blank);
-    const hot = hovered(held.length);
-    order.forEach((c, z) => {
+    const hot = hovered();
+    order.forEach((c, i) => {
+      const up = i === hot;
+      const goal = { s: (Math.min(i, count - 1) - (count - 1) / 2) * gap, o: i < count ? c.lift * size : -400, h: up ? 1 : 0 };
+      if (up) goal.o = RAISED * size;
+      else if (hot >= 0) goal.s += (Math.sign(i - hot) * gap * 0.35) / Math.abs(i - hot);
       if (c.hold > 0) {
         c.hold -= dt;
         moving = true;
-      }
-      const p = held.indexOf(c);
-      const up = p >= 0 && p === hot;
-      let t = c.to;
-      if (!t) {
-        let a = (Math.max(p, 0) - (held.length - 1) / 2) * step();
-        if (hot >= 0 && !up) a += (Math.sign(p - hot) * step() * 0.35) / Math.abs(p - hot);
-        const R = REACH + (up ? 34 * size() : 0) - (p < 0 ? 400 : 0); // blanks wait out of sight
-        const sin = Math.sin(a / DEG) * R;
-        const cos = Math.cos(a / DEG) * R;
-        t = side
-          ? { x: rect.width / 2 + 382 - cos, y: pivotY + sin, r: -90 - a, f: 0, z: z + (up ? 20 : 0) }
-          : { x: sin, y: (phone ? 527 : 542) - cos, r: a, f: 0, z: z + (up ? 20 : 0) };
-      }
-      if (c.hold <= 0) {
-        const goal = { x: t.x, y: t.y, r: t.r, f: t.f, h: up ? 1 : 0 };
-        const k = c.to ? 0.17 : 0.12;
-        const d = c.to ? 0.7 : 0.74;
-        for (const key of ["x", "y", "r", "f", "h"] as const) {
+      } else {
+        for (const key of ["s", "o", "h"] as const) {
           if (still) {
             c.at[key] = goal[key];
             continue;
           }
-          c.v[key] = (c.v[key] + (goal[key] - c.at[key]) * k * dt) * Math.pow(d, dt);
+          c.v[key] = (c.v[key] + (goal[key] - c.at[key]) * 0.12 * dt) * Math.pow(0.74, dt);
           c.at[key] += c.v[key] * dt;
           const fine = key === "h" ? 0.002 : 0.05;
           if (Math.abs(c.v[key]) > fine || Math.abs(goal[key] - c.at[key]) > fine) moving = true;
@@ -222,9 +195,13 @@ function createHand(box: HTMLElement) {
           }
         }
       }
-      c.el.style.zIndex = String(t.z);
-      c.el.style.transform = `translate(${c.at.x}px,${c.at.y}px) rotate(${c.at.r}deg) scale(${size() * (1 + c.at.h * 0.05) * (c.to ? (c.to.s ?? 1.12) : 1)})`;
-      c.inner.style.transform = c.at.f ? `perspective(900px) rotateY(${c.at.f}deg)` : "";
+      const a = c.at.s / R;
+      const out = R + c.at.o;
+      const x = side ? pivot.x - Math.cos(a) * out : Math.sin(a) * out;
+      const y = side ? pivot.y + Math.sin(a) * out : pivot.y - Math.cos(a) * out;
+      const turn = (a * 180) / Math.PI;
+      c.el.style.zIndex = String(i + (up || c.lift > 0 ? 40 : 0));
+      c.el.style.transform = `translate(${x}px,${y}px) rotate(${side ? -90 - turn : turn}deg) scale(${size * (1 + c.at.h * 0.05)})`;
     });
     if (moving) requestAnimationFrame(tick);
     else running = false;
@@ -258,67 +235,38 @@ function createHand(box: HTMLElement) {
   document.documentElement.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && letGo(), on);
 
   measure();
-  // Dealt in from off the edge.
-  for (const c of cards) Object.assign(c.at, side ? { x: rect.width / 2 + 160, y: pivotY, r: -90 } : { x: 0, y: 420 });
 
   // ── the shuffle ──
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-  /** Where the deck sits while it's riffled: the middle of the hand, lifted a little further into view. */
-  const home = () =>
-    side ? { x: rect.width / 2 + 382 - REACH - 40, y: pivotY, r: -90 } : { x: 0, y: (phone ? 527 : 542) - REACH - 40, r: 0 };
   let finishing = false;
-  let riffling: Promise<void> = Promise.resolve();
+  let shuffling: Promise<void> = Promise.resolve();
 
-  async function riffle() {
-    order.forEach((c) => (c.hold = 0));
-    const h = home();
-    /** A spot `along` the deck's long axis and `out` from the hand's edge, in the hand's own frame. */
-    const at = (along: number, out: number, r: number, z: number): Spot =>
-      side ? { x: h.x - out, y: h.y + along, r: h.r + r, f: 180, z, s: 1 } : { x: h.x + along, y: h.y - out, r, f: 180, z, s: 1 };
-    for (let i = 0; i < order.length; i++) {
-      order[i].to = at(i * 1.5, i * 2, 0, order.length - i);
-      await wait(32);
+  /** Pairs of nearby cards swap places, one passing over the other. */
+  function trade() {
+    const left = new Set(Array.from({ length: count }, (_, i) => i));
+    for (const i of mixed([...left])) {
+      if (!left.delete(i)) continue;
+      const near = [...left].filter((j) => Math.abs(j - i) <= 4);
+      if (!near.length) continue;
+      const j = near[Math.floor(Math.random() * near.length)];
+      left.delete(j);
+      order[i].lift = PASSING;
+      order[j].lift = -PASSING / 2;
+      [order[i], order[j]] = [order[j], order[i]];
     }
-    await wait(330);
-    while (!dead) {
-      order = mixed(order);
-      order.forEach((c, i) => {
-        const way = i % 2 ? 1 : -1;
-        c.to = at(way * (phone ? 78 : 104), i, way * 9, i);
-      });
-      await wait(260);
-      for (let i = 0; i < order.length && !dead; i++) {
-        order[i].to = at(0, i * 3, 0, 10 + i);
-        order[i].v[side ? "x" : "y"] = -15; // a little hop inwards
-        tone(240 + i * 30, 0.06, 0.1, "square");
-        await wait(50);
-      }
-      // A long shuffle rests between riffles instead of flapping away the whole time.
-      for (let rest = finishing ? 130 : 900; rest > 0 && !dead; rest -= 50) {
-        await wait(50);
-        if (finishing) break;
-      }
-      if (finishing) return;
-    }
+    tone(NOTES[Math.floor(Math.random() * NOTES.length)], 0.12, 0.1);
   }
 
-  function burst() {
-    const { x: hx, y } = home();
-    bits.forEach((b) => {
-      const a = Math.random() * Math.PI * 2;
-      const far = 90 + Math.random() * 130;
-      const x = hx + Math.cos(a) * far;
-      const up = Math.sin(a) * far - 60;
-      const spin = (Math.random() - 0.5) * 360;
-      b.animate(
-        [
-          { transform: `translate(${hx}px, ${y}px) scale(0.6)`, opacity: 1, easing: "cubic-bezier(0.2, 0.8, 0.4, 1)" },
-          { transform: `translate(${x}px, ${y + up}px) rotate(${spin}deg)`, opacity: 1, offset: 0.55, easing: "ease-in" },
-          { transform: `translate(${hx + (x - hx) * 1.15}px, ${y + up + 150}px) rotate(${spin * 1.6}deg)`, opacity: 0 },
-        ],
-        { duration: 1000 },
-      );
-    });
+  async function shuffle() {
+    for (const c of cards) c.hold = 0;
+    for (let round = 0; !dead && !finishing; round++) {
+      trade();
+      await wait(240);
+      for (const c of cards) c.lift = 0;
+      await wait(140);
+      // A long shuffle rests between trades instead of flapping away the whole time.
+      for (let rest = round < 8 ? 0 : 700; rest > 0 && !dead && !finishing; rest -= 50) await wait(50);
+    }
   }
 
   return {
@@ -326,43 +274,17 @@ function createHand(box: HTMLElement) {
       if (busy || dead) return;
       busy = true;
       finishing = false;
-      measure();
-      if (!still) riffling = riffle();
+      wake();
+      if (!still) shuffling = shuffle();
     },
-    async finish(ok: boolean, onLaidOut?: () => void) {
+    async finish() {
       finishing = true;
-      await riffling;
+      await shuffling;
       if (dead) return;
-      if (still) {
-        if (!ok) return;
-        order = mixed(order);
-        onLaidOut?.();
-        return wait(600);
-      }
-      if (!ok) return;
-      // Face up, one at a time, straight back into the hand in the new order.
-      for (const [i, c] of order.entries()) {
-        c.to = null;
-        if (!c.blank) tone(NOTES[i % 7], 0.35);
-        wake();
-        await wait(60);
-      }
-      await wait(230);
-      if (dead) return;
-      onLaidOut?.();
-      burst();
-      await wait(650);
-    },
-    async putAway() {
-      if (dead) return;
+      if (still) order = [...mixed(order.slice(0, count)), ...order.slice(count)];
+      else await wait(250);
       busy = false;
-      for (const c of order) {
-        if (!c.to) continue;
-        c.to = null;
-        wake();
-        if (!still) await wait(40);
-      }
-      measure();
+      wake();
     },
     stop() {
       dead = true;
