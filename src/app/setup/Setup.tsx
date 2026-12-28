@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Hand, { type HandControls } from "../Hand";
 import Sketch from "../Sketch";
 import { Wordmark } from "../ui";
+import { SETUP_SONGS } from "./songs";
 
 const CREATE_URL = "https://developer.spotify.com/dashboard/create";
 const DEMO = "/setup-demo.mp4";
@@ -210,6 +212,41 @@ function dress(w: Window) {
   w.document.body.className = "pip-body";
 }
 
+/**
+ * Something of Truffle to play with before there's a login: the cards shuffle once they've been dealt,
+ * whenever they're tapped, and each time `ticked` (how much of the setup is done) goes up.
+ */
+function SetupHand({ ticked }: { ticked: number }) {
+  const hand = useRef<HandControls>(null);
+  const playing = useRef(false);
+  const shuffle = useCallback(async () => {
+    if (playing.current) return;
+    playing.current = true;
+    hand.current?.start();
+    await new Promise((r) => setTimeout(r, 1100));
+    await hand.current?.finish();
+    playing.current = false;
+  }, []);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const dealt = setTimeout(shuffle, 1500);
+    return () => clearTimeout(dealt);
+  }, [shuffle]);
+
+  const was = useRef(ticked);
+  useEffect(() => {
+    if (ticked > was.current) shuffle();
+    was.current = ticked;
+  }, [ticked, shuffle]);
+
+  return (
+    <div className="setup-hand" onClick={shuffle}>
+      <Hand songs={SETUP_SONGS} ref={hand} />
+    </div>
+  );
+}
+
 export default function Setup({ redirectUri, error }: { redirectUri: string; error?: string }) {
   const [id, setId] = useState("");
   const [p, setP] = useState<Progress>({});
@@ -312,6 +349,8 @@ export default function Setup({ redirectUri, error }: { redirectUri: string; err
           {error}
         </p>
       )}
+
+      <SetupHand ticked={[p.opened, p.name, p.desc, p.redirect, p.saved, isId(id)].filter(Boolean).length} />
 
       <div className="demo">
         <Sketch />

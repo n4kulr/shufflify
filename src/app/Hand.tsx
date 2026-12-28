@@ -128,7 +128,7 @@ function createHand(box: HTMLElement, songs: number) {
       const table = box.parentElement!;
       const height = table.clientHeight;
       const sheet = table.querySelector(".sheet")?.getBoundingClientRect();
-      const free = sheet ? rect.right - sheet.right - 12 : 0;
+      const free = sheet ? rect.right - sheet.right - 12 : Infinity; // the setup page has plenty
       // As far in as there's room for beside the sheet, up to showing whole cards. Side cards
       // are longer than that (see .side .hface), so one standing out of the hand still reaches the screen's edge.
       const inset = Math.max(48, Math.min(HALF, free - HALF - PASSING));
@@ -211,7 +211,7 @@ function createHand(box: HTMLElement, songs: number) {
       const x = side ? pivot.x - Math.cos(a) * out : Math.sin(a) * out;
       const y = side ? pivot.y + Math.sin(a) * out : pivot.y - Math.cos(a) * out;
       const turn = (a * 180) / Math.PI;
-      c.el.style.visibility = i < count ? "" : "hidden";
+      c.el.style.visibility = i < count ? "visible" : "hidden";
       c.el.style.zIndex = String(i + (up || c.lift > 0 ? 40 : 0));
       c.el.style.transform = `translate(${x}px,${y}px) rotate(${side ? -90 - turn : turn}deg) scale(${size * (1 + c.at.h * 0.05)})`;
     });
@@ -222,11 +222,12 @@ function createHand(box: HTMLElement, songs: number) {
   const on = { signal: ab.signal, passive: true } as const;
   window.addEventListener("resize", measure, on);
   box.closest(".scrim")?.addEventListener("scroll", measure, on);
+  window.addEventListener("scroll", measure, on);
   const ro = new ResizeObserver(measure);
   ro.observe(box.parentElement ?? box); // the page growing or shrinking moves the hand
   let drop: ReturnType<typeof setTimeout> | undefined;
   const point = (e: PointerEvent) => {
-    const over = e.target instanceof Element && !e.target.closest(".controls-wrap,.pin,button,.picker-scrim");
+    const over = e.target instanceof Element && !e.target.closest(".controls-wrap,.pin,button,.picker-scrim,.demo,.steps");
     Object.assign(mouse, { x: e.clientX, y: e.clientY, free: over });
     clearTimeout(drop);
     if (!busy) wake();
