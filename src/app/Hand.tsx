@@ -19,6 +19,12 @@ export interface HandControls {
 const NOTES = [392, 440, 523, 587, 659, 784, 880];
 /** Cards in the hand when it's held at the bottom; at the side, as many as the height has room for. */
 const BOTTOM_CARDS = 7;
+/** Enough to fill the side of a very tall screen; a short playlist's songs come round again to get there. */
+const MOST_CARDS = 24;
+/** How wide a card is, along the arc. */
+const WIDTH = 150;
+/** Furthest apart side cards can be: they still overlap, with some room to spread around the one pointed at. */
+const WIDEST_GAP = 120;
 /** Matches the breakpoint in globals.css: from here up the hand comes in from the right edge. */
 const SIDE = "(min-width: 1200px)";
 /** Half a card, from the edge it's held by to the edge with the title. */
@@ -56,9 +62,10 @@ function mixed<T>(list: T[]): T[] {
 export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandControls> }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const engine = useRef<ReturnType<typeof createHand> | null>(null);
+  const cards = songs.length ? Array.from({ length: Math.max(MOST_CARDS, songs.length) }, (_, i) => songs[i % songs.length]) : [];
 
   useEffect(() => {
-    const hand = createHand(boxRef.current!);
+    const hand = createHand(boxRef.current!, songs.length);
     engine.current = hand;
     return () => {
       engine.current = null;
@@ -77,7 +84,7 @@ export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandContr
 
   return (
     <div className="hand" ref={boxRef} aria-hidden>
-      {songs.map((c, i) => (
+      {cards.map((c, i) => (
         <div key={i} className="hcard">
           <div className="hface">
             <Sketch />
@@ -92,7 +99,7 @@ export default function Hand({ songs, ref }: { songs: Song[]; ref: Ref<HandContr
   );
 }
 
-function createHand(box: HTMLElement) {
+function createHand(box: HTMLElement, songs: number) {
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ab = new AbortController();
   const cards: Card[] = [...box.querySelectorAll<HTMLElement>(".hcard")].map((el, i) => ({
@@ -122,18 +129,20 @@ function createHand(box: HTMLElement) {
       const height = table.clientHeight;
       const sheet = table.querySelector(".sheet")?.getBoundingClientRect();
       const free = sheet ? rect.right - sheet.right - 12 : 0;
-      // As far in as there's room for beside the sheet, up to showing whole cards.
-      const inset = Math.max(48, Math.min(HALF + 14, free - HALF - PASSING));
+      // As far in as there's room for beside the sheet, up to showing whole cards. Side cards
+      // are longer than that (see .side .hface), so one standing out of the hand still reaches the screen's edge.
+      const inset = Math.max(48, Math.min(HALF, free - HALF - PASSING));
       const span = height + 120; // the end cards hang off the top and bottom, so the hand never stops short of a corner
       size = 1;
-      count = Math.min(cards.length, Math.max(BOTTOM_CARDS, Math.floor(span / 84) + 1));
-      gap = Math.min(140, span / Math.max(1, count - 1));
+      const fewest = Math.ceil(span / WIDEST_GAP) + 1;
+      count = Math.min(cards.length, Math.max(fewest, Math.min(songs, Math.floor(span / 84) + 1)));
+      gap = span / Math.max(1, count - 1);
       R = Math.max(430, (height * height) / 320); // flat enough that the hand is only ~40px further out at the corners
       pivot = { x: rect.width / 2 + R - inset, y: height / 2 };
     } else {
       const phone = rect.width < 640;
       size = phone ? 0.8 : 1;
-      count = Math.min(cards.length, BOTTOM_CARDS);
+      count = Math.min(songs, BOTTOM_CARDS);
       gap = phone ? 52.5 : 71;
       R = 430;
       pivot = { x: 0, y: phone ? 527 : 542 };
@@ -172,11 +181,12 @@ function createHand(box: HTMLElement) {
     let moving = busy;
 
     const hot = hovered();
+    const spread = side ? Math.max(0, Math.min(gap * 0.35, WIDTH - 10 - gap)) : gap * 0.35; // at the side, never far enough to see between them
     order.forEach((c, i) => {
       const up = i === hot;
       const goal = { s: (Math.min(i, count - 1) - (count - 1) / 2) * gap, o: i < count ? c.lift * size : -400, h: up ? 1 : 0 };
       if (up) goal.o = RAISED * size;
-      else if (hot >= 0) goal.s += (Math.sign(i - hot) * gap * 0.35) / Math.abs(i - hot);
+      else if (hot >= 0) goal.s += (Math.sign(i - hot) * spread) / Math.abs(i - hot);
       if (c.hold > 0) {
         c.hold -= dt;
         moving = true;
@@ -201,6 +211,7 @@ function createHand(box: HTMLElement) {
       const x = side ? pivot.x - Math.cos(a) * out : Math.sin(a) * out;
       const y = side ? pivot.y + Math.sin(a) * out : pivot.y - Math.cos(a) * out;
       const turn = (a * 180) / Math.PI;
+      c.el.style.visibility = i < count ? "" : "hidden";
       c.el.style.zIndex = String(i + (up || c.lift > 0 ? 40 : 0));
       c.el.style.transform = `translate(${x}px,${y}px) rotate(${side ? -90 - turn : turn}deg) scale(${size * (1 + c.at.h * 0.05)})`;
     });

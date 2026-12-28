@@ -439,8 +439,9 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .hsong { position: absolute; inset: 9px; }
 .hsong span { display: block; padding: 3px 2px 10px; font: 800 14px/1.2 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hsong img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 2px; }
-/* held sideways, the song reads upright */
-.side .hsong { inset: auto; left: 50%; top: 50%; width: 174px; height: 132px; transform: translate(-50%, -50%) rotate(90deg); }
+/* held sideways, the song reads upright, and the card carries on past the screen's edge */
+.side .hface { bottom: -64px; }
+.side .hsong { inset: auto; left: 50%; top: 50%; width: 238px; height: 132px; transform: translate(-50%, -50%) rotate(90deg); }
 .side .hsong img { aspect-ratio: auto; height: 101px; }
 .pct { font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: left; }
 /* shuffle and its result stay together; the status line sits under both */
