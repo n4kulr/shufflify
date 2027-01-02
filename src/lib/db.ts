@@ -29,6 +29,12 @@ export interface Schedule {
   interval_hours: number;
   /** When the last automatic run happened (ms). Older rows only have last_run_date. */
   last_run_at: number | null;
+  /** 1: keep songs by the same artist apart in this playlist's copy. */
+  spread_artists: number;
+  /** 1: songs the user just heard go to the end of the copy's next shuffle (needs the listening scopes). */
+  skip_heard: number;
+  /** When the copy was last written (ms), manual runs too. */
+  shuffled_at: number | null;
 }
 
 export interface Run {
@@ -92,6 +98,9 @@ async function db(): Promise<Client> {
     .then(() => client!.execute("ALTER TABLE users ADD COLUMN tz TEXT").catch(() => {}))
     .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN interval_hours INTEGER NOT NULL DEFAULT 24").catch(() => {}))
     .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN last_run_at INTEGER").catch(() => {}))
+    .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN spread_artists INTEGER NOT NULL DEFAULT 0").catch(() => {}))
+    .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN skip_heard INTEGER NOT NULL DEFAULT 0").catch(() => {}))
+    .then(() => client!.execute("ALTER TABLE schedules ADD COLUMN shuffled_at INTEGER").catch(() => {}))
     .then(() => undefined);
   await ready;
   return client;
@@ -158,6 +167,20 @@ export async function upsertSchedule(userId: string, playlistId: string, playlis
 /** Create a (disabled) schedule row if none exists, so a manual shuffle remembers its copy. */
 export const ensureSchedule = (userId: string, playlistId: string, playlistName: string) =>
   run(`INSERT OR IGNORE INTO schedules (user_id, playlist_id, playlist_name, mode, enabled) VALUES (?, ?, ?, 'copy', 0)`, [userId, playlistId, playlistName]);
+
+/** A playlist's on/off shuffle options, stored as columns of its schedule. */
+export type ScheduleOption = "spread_artists" | "skip_heard";
+const OPTION_COLUMNS: Record<ScheduleOption, string> = { spread_artists: "spread_artists", skip_heard: "skip_heard" };
+
+/** Switch an option on or off, creating the (disabled) schedule row if there isn't one yet. */
+export async function setScheduleOption(userId: string, playlistId: string, playlistName: string, option: ScheduleOption, on: boolean) {
+  await ensureSchedule(userId, playlistId, playlistName);
+  await run(`UPDATE schedules SET ${OPTION_COLUMNS[option]} = ? WHERE user_id = ? AND playlist_id = ?`, [on ? 1 : 0, userId, playlistId]);
+}
+
+/** Record that the playlist's copy was just rewritten. No-op for a playlist with no schedule row. */
+export const setShuffledAt = (userId: string, playlistId: string, at: number) =>
+  run(`UPDATE schedules SET shuffled_at = ? WHERE user_id = ? AND playlist_id = ?`, [at, userId, playlistId]);
 
 /** The schedule whose shuffled copy is `targetId`, if any. */
 export const getScheduleByTarget = async (userId: string, targetId: string) =>

@@ -28,7 +28,15 @@ const uris = Array.from({ length: N }, (_, i) => `spotify:track:t${String(i).pad
 
 /** Minimal fake of the Spotify endpoints Truffle touches. */
 function fakeSpotify(
-  opts: { localFiles?: number; extra?: { id: string; name: string; uris: string[] }[]; src?: { description?: string; cover?: boolean } } = {},
+  opts: {
+    localFiles?: number;
+    extra?: { id: string; name: string; uris: string[] }[];
+    src?: { description?: string; cover?: boolean };
+    /** Each track's artist ID, as Spotify sends it on the row. */
+    artist?: (uri: string) => string;
+    /** What /me/player says: the last plays (newest first) and what's playing now (null: nothing, 204). */
+    player?: { recent?: { uri: string; context?: string; at?: number }[]; now?: { uri: string; context?: string; playing?: boolean } | null };
+  } = {},
 ) {
   const playlists: Record<string, string[]> = { [SRC]: [...uris] };
   const mine: { id: string; name: string; owner: { id: string }; collaborative: boolean; items: { total: number }; images?: { url: string }[] }[] = [
@@ -61,6 +69,17 @@ function fakeSpotify(
     }
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
 
+    if (url.pathname === "/v1/me/player/recently-played") {
+      const recent = opts.player?.recent ?? [];
+      return json({
+        items: recent.map((p) => ({ track: { uri: p.uri }, played_at: new Date(p.at ?? Date.now()).toISOString(), context: p.context ? { uri: p.context } : null })),
+      });
+    }
+    if (url.pathname === "/v1/me/player/currently-playing") {
+      const now = opts.player?.now;
+      if (!now) return new Response(null, { status: 204 });
+      return json({ is_playing: now.playing ?? true, item: { uri: now.uri }, context: now.context ? { uri: now.context } : null });
+    }
     if (url.pathname === "/v1/me/playlists" && method === "GET") return json({ items: mine, next: null, total: mine.length });
     if (url.pathname === "/v1/me/playlists" && method === "POST") {
       const id = `copy${created.length + 1}`.padEnd(22, "0");
@@ -86,7 +105,7 @@ function fakeSpotify(
         const rows = playlists[id].slice(offset, offset + limit).map((uri, i) =>
           i + offset < (opts.localFiles ?? 0)
             ? { is_local: true, item: { uri: "spotify:local:a:b:c:1", is_local: true }, track: true }
-            : { is_local: false, item: { uri }, track: true },
+            : { is_local: false, item: { uri, ...(opts.artist && { artists: [{ id: opts.artist(uri) }] }) }, track: true },
         );
         const next = offset + limit < playlists[id].length ? `https://api.spotify.com/v1/playlists/${id}/items?offset=${offset + limit}&limit=${limit}` : null;
         return json({ items: rows, next, total: playlists[id].length });
@@ -196,6 +215,192 @@ describe("runAndRecord", () => {
     const r = await runAndRecord({ userId: "u1", playlistId: SRC, playlistName: "Src", seed: "day1", trigger: "daily" });
     expect(r.ok).toBe(true);
     expect(await db.dueSchedules(Date.now(), 10)).toHaveLength(0);
+  });
+});
+
+describe("spread out artists", () => {
+  // 237 tracks by 5 artists, one of them on about a third of the playlist.
+  const artist = (uri: string) => {
+    const n = Number(uri.slice(-5));
+    return n % 3 === 0 ? "big" : `a${n % 4}`;
+  };
+  const neighbours = (list: string[]) => list.slice(1).filter((u, i) => artist(u) === artist(list[i])).length;
+
+  it("is off by default, and once on keeps the copy's same-artist songs apart, manual and automatic runs alike", async () => {
+    const sp = fakeSpotify({ artist });
+    const req = { userId: "u2", playlistId: SRC, playlistName: "Src", seed: "spread-1", trigger: "manual" as const };
+    await db.upsertUser({ id: "u2", display_name: "T2", refresh_token_enc: encrypt("r"), access_token: "access", access_expires_at: Date.now() + 3600_000 });
+
+    const plain = await runAndRecord(req);
+    if (!plain.ok) throw new Error(plain.error);
+    const copyId = plain.result.targetPlaylistId;
+    expect(sp.playlists[copyId]).toEqual(shuffle(uris, "spread-1"));
+    expect(neighbours(sp.playlists[copyId])).toBeGreaterThan(0);
+
+    // Set from the copy, it belongs to the original, like auto reshuffle.
+    const { resolveSource } = await import("./shuffler");
+    const src = await resolveSource("u2", copyId, "🔀 Src");
+    await db.setScheduleOption("u2", src.playlistId, src.playlistName, "spread_artists", true);
+
+    expect((await runAndRecord(req)).ok).toBe(true);
+    const spread = sp.playlists[copyId];
+    expect(neighbours(spread)).toBe(0);
+    expect([...spread].sort()).toEqual([...uris].sort());
+    expect(sp.playlists[SRC]).toEqual(uris);
+
+    // Same seed, same order; and the daily job honours it too.
+    expect((await runAndRecord(req)).ok).toBe(true);
+    expect(sp.playlists[copyId]).toEqual(spread);
+    expect((await runAndRecord({ ...req, seed: "spread-2", trigger: "daily" })).ok).toBe(true);
+    expect(neighbours(sp.playlists[copyId])).toBe(0);
+  });
+
+  it("switched on for a leftover copy, it carries over when the original adopts that copy", async () => {
+    const src = "spreadSrc000000000000";
+    const leftover = "spreadLeft00000000000";
+    const sp = fakeSpotify({ artist, extra: [{ id: src, name: "Spread", uris }, { id: leftover, name: "🔀 Spread", uris: uris.slice(0, 3) }] });
+    await db.setScheduleOption("u1", leftover, "🔀 Spread", "spread_artists", true);
+
+    const r = await runAndRecord({ userId: "u1", playlistId: src, playlistName: "Spread", seed: "adopt", trigger: "manual" });
+    expect(r.ok && r.result.targetPlaylistId).toBe(leftover);
+    expect(neighbours(sp.playlists[leftover])).toBe(0);
+    expect((await db.getSchedule("u1", src))?.spread_artists).toBe(1);
+  });
+});
+
+describe("recently heard last", () => {
+  const LISTEN = "playlist-read-private user-read-currently-playing user-read-recently-played";
+  let n = 0;
+  /** A fresh user whose Src already has a copy (shuffled with "first"), with the option on. */
+  async function setUp(scopes = LISTEN) {
+    const userId = `h${++n}`;
+    await db.upsertUser({ id: userId, display_name: "H", refresh_token_enc: encrypt("r"), access_token: "access", access_expires_at: Date.now() + 3600_000, scopes });
+    const sp = fakeSpotify();
+    const first = await runAndRecord({ userId, playlistId: SRC, playlistName: "Src", seed: "first", trigger: "manual" });
+    if (!first.ok) throw new Error(first.error);
+    await db.setScheduleOption(userId, SRC, "Src", "skip_heard", true);
+    return { userId, sp, copyId: first.result.targetPlaylistId, req: { userId, playlistId: SRC, playlistName: "Src", seed: "second", trigger: "manual" as const } };
+  }
+  const reopen = (sp: ReturnType<typeof fakeSpotify>, player: NonNullable<Parameters<typeof fakeSpotify>[0]>["player"]) => {
+    const copies = Object.entries(sp.playlists).filter(([id]) => id !== SRC);
+    const next = fakeSpotify({ player, extra: copies.map(([id, u]) => ({ id, name: "🔀 Src", uris: u })) });
+    return next;
+  };
+
+  it("puts everything up to the furthest song reached in the copy, plus other recent plays, at the end", async () => {
+    const { sp, copyId, req } = await setUp();
+    const before = sp.playlists[copyId];
+    const elsewhere = uris.find((u) => before.indexOf(u) > 100)!;
+    const sp2 = reopen(sp, {
+      recent: [{ uri: before[20], context: `spotify:playlist:${copyId}` }, { uri: elsewhere, context: "spotify:album:x" }, { uri: before[5], context: `spotify:playlist:${copyId}` }],
+      now: null,
+    });
+    expect((await runAndRecord(req)).ok).toBe(true);
+    const heard = new Set([...before.slice(0, 21), elsewhere]);
+    const after = sp2.playlists[copyId];
+    expect(after.slice(-heard.size).every((u) => heard.has(u))).toBe(true);
+    expect(after.slice(0, -heard.size).some((u) => heard.has(u))).toBe(false);
+    // Each group stays in the seed's order.
+    const plain = shuffle(uris, "second");
+    expect(after).toEqual([...plain.filter((u) => !heard.has(u)), ...plain.filter((u) => heard.has(u))]);
+  });
+
+  it("plays from before the last shuffle don't say how far they got; the older playlist URI form still counts", async () => {
+    const { sp, copyId, req } = await setUp();
+    const before = sp.playlists[copyId];
+    // Heard at index 200 of some earlier order, before this copy was last shuffled: only that song counts.
+    let sp2 = reopen(sp, { recent: [{ uri: before[200], context: `spotify:playlist:${copyId}`, at: Date.now() - 86_400_000 }], now: null });
+    await runAndRecord(req);
+    expect(sp2.playlists[copyId].slice(0, -1)).not.toContain(before[200]);
+    expect(sp2.playlists[copyId].at(-1)).toBe(before[200]);
+
+    const now = sp2.playlists[copyId];
+    sp2 = reopen(sp2, { recent: [{ uri: now[9], context: `spotify:user:h:playlist:${copyId}` }], now: null });
+    await runAndRecord({ ...req, seed: "third" });
+    expect(new Set(sp2.playlists[copyId].slice(-10))).toEqual(new Set(now.slice(0, 10)));
+  });
+
+  it("with spread out artists too, spreading never brings a heard song forward", async () => {
+    const userId = "h-spread";
+    await db.upsertUser({ id: userId, display_name: "H", refresh_token_enc: encrypt("r"), access_token: "access", access_expires_at: Date.now() + 3600_000, scopes: LISTEN });
+    // Unheard songs are nearly all one artist, so spreading them would love to borrow heard ones.
+    const artist = (u: string) => (Number(u.slice(-5)) < 200 ? "big" : `a${u.slice(-5)}`);
+    const heardSongs = uris.filter((u) => Number(u.slice(-5)) >= 200);
+    const sp = fakeSpotify({ artist, player: { recent: heardSongs.map((uri) => ({ uri })), now: null } });
+    await db.setScheduleOption(userId, SRC, "Src", "spread_artists", true);
+    await db.setScheduleOption(userId, SRC, "Src", "skip_heard", true);
+    const r = await runAndRecord({ userId, playlistId: SRC, playlistName: "Src", seed: "s", trigger: "manual" });
+    if (!r.ok) throw new Error(r.error);
+    const out = sp.playlists[r.result.targetPlaylistId];
+    expect(new Set(out.slice(-heardSongs.length))).toEqual(new Set(heardSongs));
+  });
+
+  it("a player error just means nothing counts as heard, but a used-up quota stops the run", async () => {
+    const { sp, copyId, req } = await setUp();
+    const sp2 = reopen(sp, { now: null });
+    const real = globalThis.fetch;
+    const failWith = (status: number, reason?: string) =>
+      vi.stubGlobal("fetch", async (input: string, init?: RequestInit) =>
+        input.includes("/me/player/")
+          ? new Response(JSON.stringify({ error: { status, message: "no", ...(reason && { reason }) } }), { status })
+          : real(input, init),
+      );
+    failWith(403);
+    expect((await runAndRecord(req)).ok).toBe(true);
+    expect(sp2.playlists[copyId]).toEqual(shuffle(uris, "second"));
+    failWith(429, "QUOTA_EXCEEDED");
+    expect(await runAndRecord({ ...req, seed: "third" })).toMatchObject({ ok: false, quota: true });
+    expect(sp2.playlists[copyId]).toEqual(shuffle(uris, "second"));
+  });
+
+  it("does nothing without the listening permissions, when replaying a seed, or when switched off", async () => {
+    const player = { recent: [{ uri: uris[0] }], now: null };
+    const noScope = await setUp("playlist-read-private");
+    let sp2 = reopen(noScope.sp, player);
+    await runAndRecord(noScope.req);
+    expect(sp2.playlists[noScope.copyId]).toEqual(shuffle(uris, "second"));
+
+    const replay = await setUp();
+    sp2 = reopen(replay.sp, player);
+    await runAndRecord({ ...replay.req, replay: true });
+    expect(sp2.playlists[replay.copyId]).toEqual(shuffle(uris, "second"));
+
+    const off = await setUp();
+    await db.setScheduleOption(off.userId, SRC, "Src", "skip_heard", false);
+    sp2 = reopen(off.sp, player);
+    await runAndRecord(off.req);
+    expect(sp2.playlists[off.copyId]).toEqual(shuffle(uris, "second"));
+  });
+
+  it("an automatic reshuffle waits while the copy is playing, for up to 3 hours past due", async () => {
+    const { userId, sp, copyId, req } = await setUp();
+    await db.upsertSchedule(userId, SRC, "Src", true, 24);
+    const before = [...sp.playlists[copyId]];
+    const playing = { now: { uri: before[3], context: `spotify:playlist:${copyId}` } };
+    const daily = { ...req, trigger: "daily" as const };
+
+    // Due an hour ago: it waits, and nothing is written, logged or marked.
+    await db.markScheduleRun(userId, SRC, Date.now() - 25 * 3600_000, "old", "ok");
+    let sp2 = reopen(sp, playing);
+    const waited = await runAndRecord(daily);
+    expect(waited).toMatchObject({ ok: false, deferred: true });
+    expect(sp2.playlists[copyId]).toEqual(before);
+    // Waiting costs two small calls, not a read of the whole copy.
+    expect(sp2.calls.filter((c) => c.includes("/items"))).toEqual([]);
+    expect((await db.getSchedule(userId, SRC))?.last_seed).toBe("old");
+
+    // Paused doesn't count as playing; and a manual shuffle never waits.
+    sp2 = reopen(sp, { now: { ...playing.now, playing: false } });
+    expect((await runAndRecord(daily)).ok).toBe(true);
+    sp2 = reopen(sp, playing);
+    expect((await runAndRecord(req)).ok).toBe(true);
+
+    // More than 3 hours past due: it goes ahead anyway, with what's been heard at the end.
+    await db.markScheduleRun(userId, SRC, Date.now() - 28 * 3600_000, "old", "ok");
+    const order = [...sp2.playlists[copyId]];
+    sp2 = reopen(sp2, { now: { uri: order[3], context: `spotify:playlist:${copyId}` } });
+    expect((await runAndRecord(daily)).ok).toBe(true);
+    expect(new Set(sp2.playlists[copyId].slice(-4))).toEqual(new Set(order.slice(0, 4)));
   });
 });
 

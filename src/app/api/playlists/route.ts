@@ -6,6 +6,7 @@ import {
   accessTokenFor,
   getMyPlaylists,
   hasAllScopes,
+  hasListening,
   hasScope,
   LIKED_ID,
   LIKED_NAME,
@@ -33,6 +34,8 @@ const scheduleView = (s: Schedule, copyId: string | null) => ({
   lastRunDate: s.last_run_date,
   lastSeed: s.last_seed,
   lastStatus: s.last_status,
+  spreadArtists: !!s.spread_artists,
+  skipHeard: !!s.skip_heard,
 });
 
 export async function GET() {
@@ -71,6 +74,7 @@ export async function GET() {
         name: user.display_name,
         reconnectBy: user.authorized_at + REFRESH_TOKEN_LIFETIME_MS,
         missingScopes: !hasAllScopes(user.scopes),
+        listening: hasListening(user.scopes),
       },
       playlists: [
         // Liked Songs first: it isn't a playlist in Spotify's API, so it's added here by hand.

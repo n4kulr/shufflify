@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { pkcePair, randomToken, sign } from "@/lib/crypto";
 import { env } from "@/lib/env";
-import { CLIENT_COOKIE, STATE_COOKIE, stateCookieOptions } from "@/lib/session";
-import { authorizeUrl, isClientId } from "@/lib/spotify";
+import { CLIENT_COOKIE, getSessionUser, LISTENING_COOKIE, STATE_COOKIE, stateCookieOptions } from "@/lib/session";
+import { authorizeUrl, hasListening, isClientId } from "@/lib/spotify";
 
 /**
  * Which app to log in with: `?client=<Client ID>` (from /setup), `?shared=1` (invitees on Truffle's own
@@ -19,19 +19,24 @@ export async function GET(req: NextRequest) {
 
   const q = req.nextUrl.searchParams;
   const asked = q.get("client")?.trim();
-  const choice = q.get("shared") ? "shared" : isClientId(asked) ? asked.toLowerCase() : req.cookies.get(CLIENT_COOKIE)?.value;
+  const user = await getSessionUser().catch(() => null);
+  // Someone already logged in (asking for more permissions) keeps the app they're on, even without the cookie.
+  const remembered = req.cookies.get(CLIENT_COOKIE)?.value ?? (user ? (user.client_id ?? "shared") : undefined);
+  const choice = q.get("shared") ? "shared" : isClientId(asked) ? asked.toLowerCase() : remembered;
   if (choice !== "shared" && !isClientId(choice)) {
     return NextResponse.redirect(new URL(asked ? "/setup?bad=1" : "/setup", home));
   }
 
+  // `?listening=1` asks for the optional listening permissions; any later login keeps asking once they were granted.
+  const listening = q.get("listening") === "1" || !!req.cookies.get(LISTENING_COOKIE)?.value || hasListening(user?.scopes ?? null);
   const state = randomToken();
   let url: string;
   let verifier = "";
-  if (choice === "shared") url = authorizeUrl(state);
+  if (choice === "shared") url = authorizeUrl(state, undefined, listening);
   else {
     const pkce = pkcePair();
     verifier = pkce.verifier;
-    url = authorizeUrl(state, { clientId: choice, challenge: pkce.challenge });
+    url = authorizeUrl(state, { clientId: choice, challenge: pkce.challenge }, listening);
   }
 
   const res = NextResponse.redirect(url);

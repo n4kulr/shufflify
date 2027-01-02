@@ -1,13 +1,29 @@
-import { type Schedule, ensureSchedule, getSchedule, getUser, getScheduleByTarget, logRun, markScheduleRun, setTargetPlaylist } from "./db";
+import {
+  type Schedule,
+  type ScheduleOption,
+  ensureSchedule,
+  getSchedule,
+  getUser,
+  getScheduleByTarget,
+  lastRunAt,
+  logRun,
+  markScheduleRun,
+  setScheduleOption,
+  setShuffledAt,
+  setTargetPlaylist,
+} from "./db";
 import { everyText } from "./interval";
 import { badgedCover, LIKED_COVER, shuffledCover } from "./cover";
-import { inPlaceMoves, shuffle } from "./shuffle";
+import { inPlaceMoves, shuffle, spreadArtists } from "./shuffle";
 import {
   accessTokenFor,
   createPlaylist,
   getMyPlaylists,
+  getNowPlaying,
   getPlaylist,
   getPlaylistEntries,
+  getRecentlyPlayed,
+  hasListening,
   LIKED_ID,
   LIKED_NAME,
   moveItem,
@@ -27,6 +43,8 @@ export interface ShuffleRequest {
   playlistName: string;
   seed: string;
   trigger: "manual" | "daily";
+  /** A seed the user typed in to replay: it gets its plain order, whatever they've just heard. */
+  replay?: boolean;
   onProgress?: OnProgress;
 }
 
@@ -49,6 +67,9 @@ export interface ShuffleResult {
 }
 
 export class ShuffleRefused extends Error {}
+
+/** An automatic reshuffle put off because the user is playing the copy right now; the next cron run tries again. */
+export class Deferred extends Error {}
 
 
 /**
@@ -178,12 +199,81 @@ export async function resolveSource(userId: string, playlistId: string, playlist
   return { playlistId: id, playlistName: name };
 }
 
-async function readShufflable(token: string, playlistId: string, seed: string, onRows: OnRows) {
+interface Arrange {
+  spread: boolean;
+  /** Songs that go to the end, in their shuffled order. */
+  heard?: Set<string>;
+}
+
+async function readShufflable(token: string, playlistId: string, seed: string, onRows: OnRows, how: Arrange) {
   const entries = await getPlaylistEntries(token, playlistId, onRows);
   // Local files can't be added by apps, and removed/unavailable rows have no URI: both are skipped.
-  const uris = entries.filter((e) => !e.isLocal && e.uri).map((e) => e.uri!);
-  if (uris.length === 0) throw new ShuffleRefused("This playlist has no shufflable tracks.");
-  return { shuffled: shuffle(uris, seed), skipped: entries.length - uris.length };
+  const rows = entries.filter((e) => !e.isLocal && e.uri);
+  if (rows.length === 0) throw new ShuffleRefused("This playlist has no shufflable tracks.");
+  const shuffled = shuffle(rows, seed);
+  const heard = how.heard;
+  // Each group is spread on its own, so spreading never pulls a heard song back towards the front.
+  const groups = heard?.size ? [shuffled.filter((e) => !heard.has(e.uri!)), shuffled.filter((e) => heard.has(e.uri!))] : [shuffled];
+  const ordered = groups.flatMap((g) => (how.spread ? spreadArtists(g, (e) => e.artists) : g));
+  return { shuffled: ordered.map((e) => e.uri!), skipped: entries.length - rows.length };
+}
+
+const OPTIONS: ScheduleOption[] = ["spread_artists", "skip_heard"];
+
+/** An automatic reshuffle waits at most this long past due for the user to stop playing the copy. */
+const MAX_WAIT_MS = 3 * 3600_000;
+
+const mayWait = (s: Partial<Schedule>) => {
+  const last = s.user_id ? lastRunAt(s as Schedule) : null;
+  return !!last && Date.now() < last + Math.max(1, s.interval_hours || 24) * 3600_000 + MAX_WAIT_MS;
+};
+
+/** A playlist context URI's playlist ID: "spotify:playlist:<id>", or the older "spotify:user:<user>:playlist:<id>". */
+const playlistOf = (contextUri: string | null) => contextUri?.match(/^spotify:(?:user:[^:]+:)?playlist:([^:]+)$/)?.[1] ?? null;
+
+/** Anything but a used-up quota (which must stop the run) just means "don't know". */
+const unknown =
+  <T>(what: string, fallback: T) =>
+  (e: unknown) => {
+    if (e instanceof QuotaExceeded) throw e;
+    console.warn(`${what} failed`, e);
+    return fallback;
+  };
+
+/**
+ * The songs to put last for "recently heard last", or undefined when it's off, can't be used, or this run
+ * replays a seed: the user's last 50 plays, plus everything in the copy up to the furthest song they've reached
+ * in it since it was last shuffled (going by those plays and what's playing now). Plays from before that
+ * shuffle say nothing about the copy's current order, so they don't count towards how far they got.
+ * An automatic run waits instead while the copy is playing (see `mayWait`). Best-effort: whatever Spotify
+ * won't say counts as not heard.
+ */
+async function heardFor(req: ShuffleRequest, token: string, scopes: string | null, s: Partial<Schedule> | undefined, copyId: string | undefined) {
+  if (!s?.skip_heard || req.replay || !hasListening(scopes)) return undefined;
+  const [plays, now] = await Promise.all([
+    getRecentlyPlayed(token).catch(unknown("recently played", [])),
+    getNowPlaying(token).catch(unknown("now playing", null)),
+  ]);
+  const inCopy = (uri: string | null) => !!copyId && playlistOf(uri) === copyId;
+  if (now?.playing && inCopy(now.contextUri) && req.trigger === "daily" && mayWait(s)) throw new Deferred("Waiting until the copy isn’t playing.");
+
+  const heard = new Set(plays.map((p) => p.uri));
+  if (now?.uri) heard.add(now.uri);
+  const since = s.shuffled_at ?? (s.user_id ? lastRunAt(s as Schedule) : null) ?? 0;
+  const reached = [
+    ...(now?.uri && inCopy(now.contextUri) ? [now.uri] : []),
+    ...plays.filter((p) => inCopy(p.contextUri) && p.playedAt > since).map((p) => p.uri),
+  ];
+  if (copyId && reached.length) {
+    try {
+      const order = (await getPlaylistEntries(token, copyId)).flatMap((e) => (e.uri ? [e.uri] : []));
+      const furthest = Math.max(...reached.map((u) => order.indexOf(u)));
+      for (const u of order.slice(0, furthest + 1)) heard.add(u);
+    } catch (e) {
+      unknown("reading the copy's order", null)(e);
+    }
+  }
+  return heard;
 }
 
 /**
@@ -203,18 +293,22 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   const reading = span(0.04, 0.45);
   const writing = span(0.5, 0.92);
   const token = await accessTokenFor(req.userId);
-  const tz = (await getUser(req.userId))?.tz;
+  const user = await getUser(req.userId);
+  const tz = user?.tz;
   const src = await resolveSource(req.userId, req.playlistId, req.playlistName);
   const mine = (await getMyPlaylists(token)).filter(Boolean);
   const picked = mine.find((p) => p.id === src.playlistId);
 
   if (picked && picked.owner.id === req.userId && isCopyName(picked.name)) {
-    const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed, reading);
+    const own = await getSchedule(req.userId, picked.id);
+    const heard = await heardFor(req, token, user?.scopes ?? null, own, picked.id);
+    const { shuffled, skipped } = await readShufflable(token, picked.id, req.seed, reading, { spread: !!own?.spread_artists, heard });
     await updatePlaylistDetails(token, picked.id, {
       name: copyName(picked.name),
-      description: description(req.seed, tz, await getSchedule(req.userId, picked.id)),
+      description: description(req.seed, tz, own),
     });
     await replacePlaylistItems(token, picked.id, shuffled, writing);
+    await setShuffledAt(req.userId, picked.id, Date.now());
     // No record of its original, so find it by name to take the cover from. Never reuse the copy's
     // own image: it may already be one of ours, and dimming it again would stack.
     const base = baseName(picked.name);
@@ -226,10 +320,8 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
     return { trackCount: shuffled.length, skipped, targetPlaylistId: picked.id, seed: req.seed, cover };
   }
 
-  const { shuffled, skipped } = await readShufflable(token, src.playlistId, req.seed, reading);
-  await ensureSchedule(req.userId, src.playlistId, src.playlistName);
-  const schedule = await getSchedule(req.userId, src.playlistId);
-  const existing = schedule?.target_playlist_id;
+  const before = await getSchedule(req.userId, src.playlistId);
+  const existing = before?.target_playlist_id;
   let targetId: string | undefined;
   let created = false;
 
@@ -244,6 +336,15 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
       break;
     }
   }
+  // A leftover copy may have had options switched on for itself; once adopted, they're its original's.
+  const adopted = targetId && targetId !== existing ? await getSchedule(req.userId, targetId) : undefined;
+  const carried = OPTIONS.filter((o) => adopted?.[o] && !before?.[o]);
+  const opts: Partial<Schedule> = { ...before, ...Object.fromEntries(carried.map((o) => [o, 1])) };
+  const heard = await heardFor(req, token, user?.scopes ?? null, opts, targetId);
+  const { shuffled, skipped } = await readShufflable(token, src.playlistId, req.seed, reading, { spread: !!opts.spread_artists, heard });
+  await ensureSchedule(req.userId, src.playlistId, src.playlistName);
+  for (const o of carried) await setScheduleOption(req.userId, src.playlistId, src.playlistName, o, true);
+  const schedule = await getSchedule(req.userId, src.playlistId);
 
   if (targetId) {
     // Keep the copy's name in sync if the original was renamed.
@@ -260,6 +361,7 @@ export async function runShuffle(req: ShuffleRequest): Promise<ShuffleResult> {
   if (targetId !== existing) await setTargetPlaylist(req.userId, src.playlistId, targetId);
 
   await replacePlaylistItems(token, targetId, shuffled, writing);
+  await setShuffledAt(req.userId, src.playlistId, Date.now());
   const sourceImage =
     src.playlistId === LIKED_ID ? LIKED_COVER : (mine.find((p) => p.id === src.playlistId)?.images?.[0]?.url ?? null);
   const cover = req.trigger === "manual" || created ? await setCover(token, targetId, sourceImage) : "skipped";
@@ -289,7 +391,7 @@ export async function syncAutoNote(userId: string, playlistId: string): Promise<
 /** runShuffle + bookkeeping (history row, schedule status). Never throws. */
 export async function runAndRecord(
   req: ShuffleRequest,
-): Promise<{ ok: true; result: ShuffleResult } | { ok: false; error: string; quota?: boolean }> {
+): Promise<{ ok: true; result: ShuffleResult } | { ok: false; error: string; quota?: boolean; deferred?: boolean }> {
   try {
     const result = await runShuffle(req);
     await logRun(req.userId, { ...base(req), track_count: result.trackCount, status: "ok" });
@@ -299,6 +401,8 @@ export async function runAndRecord(
     const error = e instanceof Error ? e.message : String(e);
     // Quota errors aren't the playlist's fault: don't burn today's daily run or clutter history.
     if (e instanceof QuotaExceeded) return { ok: false, error, quota: true };
+    // Nor is waiting for the user to stop playing the copy: it stays due.
+    if (e instanceof Deferred) return { ok: false, error, deferred: true };
     await logRun(req.userId, { ...base(req), track_count: 0, status: `error: ${error}` }).catch(() => {});
     if (req.trigger === "daily") await markScheduleRun(req.userId, req.playlistId, Date.now(), req.seed, `error: ${error}`).catch(() => {});
     return { ok: false, error };

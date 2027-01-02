@@ -30,11 +30,13 @@ interface PlaylistView {
     lastRunDate: string | null;
     lastSeed: string | null;
     lastStatus: string | null;
+    spreadArtists: boolean;
+    skipHeard: boolean;
   };
 }
 
 interface Data {
-  user: { id: string; name: string; reconnectBy: number; missingScopes: boolean };
+  user: { id: string; name: string; reconnectBy: number; missingScopes: boolean; listening: boolean };
   playlists: PlaylistView[];
 }
 
@@ -251,7 +253,7 @@ export default function Dashboard() {
         </span>
       </footer>
 
-      {open && <Panel key={open.id} p={open} from={selected.from} onClose={() => setSelected(null)} onChanged={load} />}
+      {open && <Panel key={open.id} p={open} listening={!!data?.user.listening} from={selected.from} onClose={() => setSelected(null)} onChanged={load} />}
 
       {deleting && (
         <Confirm title="delete my data?" yes="delete" onYes={deleteAccount} onNo={() => setDeleting(false)}>
@@ -564,7 +566,19 @@ async function postShuffle(body: Record<string, unknown>, onProgress: (fraction:
   }
 }
 
-function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect; onClose: () => void; onChanged: () => void }) {
+function Panel({
+  p,
+  listening,
+  from,
+  onClose,
+  onChanged,
+}: {
+  p: PlaylistView;
+  listening: boolean;
+  from: DOMRect;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
   const [busy, setBusy] = useState<"shuffle" | "schedule" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; link?: string; note?: string } | null>(null);
   const [closing, setClosing] = useState(false);
@@ -592,6 +606,8 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
   const canInPlace = !p.liked && p.readable;
   const [inPlace, setInPlace] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const spread = useOption(!!p.schedule?.spreadArtists);
+  const heardLast = useOption(!!p.schedule?.skipHeard);
 
   // Usually already warm from pressing the card; otherwise this starts the fetch. Never swaps the cards mid-shuffle.
   useEffect(() => {
@@ -722,6 +738,31 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
       const json = res ? await res.json().catch(() => ({})) : {};
       if (res?.status === 401) window.location.href = `/?error=${encodeURIComponent(json.error ?? "Please log in again.")}`;
       else setMsg({ ok: false, text: json.error ?? "Couldn’t save auto reshuffle. Try again." });
+      return;
+    }
+    onChanged();
+  }
+
+  /** Save a switch. Turning on "recently heard last" without the listening permissions goes to Spotify to ask for them. */
+  async function setOption(option: ReturnType<typeof useOption>, field: "spreadArtists" | "skipHeard", on: boolean) {
+    setBusy("schedule");
+    setMsg(null);
+    option.flip(on);
+    const res = await fetch("/api/schedules", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playlistId: p.id, playlistName: p.name, [field]: on }),
+    }).catch(() => null);
+    setBusy(null);
+    if (res?.ok && field === "skipHeard" && on && !listening) {
+      window.location.href = "/api/auth/login?listening=1";
+      return;
+    }
+    if (!res?.ok) {
+      option.flip(null);
+      const json = res ? await res.json().catch(() => ({})) : {};
+      if (res?.status === 401) window.location.href = `/?error=${encodeURIComponent(json.error ?? "Please log in again.")}`;
+      else setMsg({ ok: false, text: json.error ?? "Couldn’t save that. Try again." });
       return;
     }
     onChanged();
@@ -861,6 +902,43 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
 
                 <hr className="perf" />
 
+                {!inPlace && (
+                  <>
+                    <label className="row toggle">
+                      <span className="row-text">spread out artists</span>
+                      <input
+                        type="checkbox"
+                        checked={spread.on}
+                        disabled={busy !== null}
+                        onChange={(e) => setOption(spread, "spreadArtists", e.target.checked)}
+                      />
+                      <span className="switch" aria-hidden />
+                    </label>
+                    <div className="row">
+                      <span className="row-text">
+                        <label className="toggle" htmlFor={`heard-${p.id}`}>
+                          recently heard last
+                        </label>
+                        {heardLast.on && !listening && (
+                          <small>
+                            <a href="/api/auth/login?listening=1">allow in Spotify →</a>
+                          </small>
+                        )}
+                      </span>
+                      <label className="toggle switch-hit">
+                        <input
+                          id={`heard-${p.id}`}
+                          type="checkbox"
+                          checked={heardLast.on}
+                          disabled={busy !== null}
+                          onChange={(e) => setOption(heardLast, "skipHeard", e.target.checked)}
+                        />
+                        <span className="switch" aria-hidden />
+                      </label>
+                    </div>
+                  </>
+                )}
+
                 <div className="row">
                   <label className="row-text toggle" htmlFor={`auto-${p.id}`}>
                     auto reshuffle
@@ -917,6 +995,13 @@ function Panel({ p, from, onClose, onChanged }: { p: PlaylistView; from: DOMRect
 
     </div>
   );
+}
+
+/** A saved switch that moves as soon as it's flipped, goes back if saving fails, and follows the server once the library reloads. */
+function useOption(saved: boolean) {
+  const [flipped, flip] = useState<boolean | null>(null);
+  useEffect(() => flip(null), [saved]);
+  return { on: flipped ?? saved, flip };
 }
 
 /** How much of the shuffle is done, in whole percent. Never runs ahead of the real progress, and eases between updates. */

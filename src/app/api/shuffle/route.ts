@@ -40,7 +40,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return respond((onProgress) => runAndRecord({ userId, playlistId, playlistName, seed, trigger: "manual", onProgress }));
+  const replay = typeof body?.seed === "string" && !!body.seed.trim();
+  return respond((onProgress) => runAndRecord({ userId, playlistId, playlistName, seed, trigger: "manual", replay, onProgress }));
 }
 
 type Run = (onProgress?: OnProgress) => Promise<{ ok: true; result: object } | { ok: false; error: string }>;

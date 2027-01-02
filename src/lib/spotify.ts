@@ -14,6 +14,10 @@ export const SCOPES = [
   "user-library-read", // Liked Songs
 ];
 
+/** Only asked for once someone turns on "recently heard last" for a playlist, so nobody else has to log in again. */
+export const LISTENING_SCOPES = ["user-read-currently-playing", "user-read-recently-played"];
+export const hasListening = (granted: string | null) => LISTENING_SCOPES.every((s) => hasScope(granted, s));
+
 /** Liked Songs isn't a playlist in the API; Truffle treats it as one under this made-up id (real ids are 22 chars). */
 export const LIKED_ID = "likedsongs";
 export const LIKED_NAME = "Liked Songs";
@@ -43,11 +47,11 @@ export const REFRESH_TOKEN_LIFETIME_MS = 180 * 24 * 60 * 60 * 1000;
  * Spotify caps a Personal-tier app at its owner plus 5 users, so each visitor can bring their own app:
  * `own` is their Client ID plus a PKCE challenge (no secret needed). Without it, Truffle's own app is used.
  */
-export function authorizeUrl(state: string, own?: { clientId: string; challenge: string }): string {
+export function authorizeUrl(state: string, own?: { clientId: string; challenge: string }, listening = false): string {
   const q = new URLSearchParams({
     response_type: "code",
     client_id: own?.clientId ?? env().SPOTIFY_CLIENT_ID,
-    scope: SCOPES.join(" "),
+    scope: [...SCOPES, ...(listening ? LISTENING_SCOPES : [])].join(" "),
     redirect_uri: redirectUri(),
     state,
     ...(own && { code_challenge_method: "S256", code_challenge: own.challenge }),
@@ -189,7 +193,12 @@ export const playlistTotal = (p: Playlist) => p.items?.total ?? p.tracks?.total 
 export interface PlaylistEntry {
   uri: string | null; // null for removed/unavailable rows
   isLocal: boolean;
+  /** Artist IDs (none for episodes and local files). */
+  artists: string[];
 }
+
+type ArtistRef = { id?: string | null } | null;
+const artistIds = (artists?: ArtistRef[] | null) => (artists ?? []).flatMap((a) => (a?.id ? [a.id] : []));
 
 /** How many songs the user has liked. */
 export const likedTotal = async (token: string) => (await api<{ total: number }>(token, "GET", "/me/tracks?limit=1")).total;
@@ -198,18 +207,18 @@ export const likedTotal = async (token: string) => (await api<{ total: number }>
 export async function getPlaylistEntries(token: string, playlistId: string, onRows?: OnRows): Promise<PlaylistEntry[]> {
   if (playlistId === LIKED_ID) {
     // Saved tracks still use `track` (the Feb 2026 `item` rename only touched playlist rows).
-    type Liked = { track?: { uri?: string; is_local?: boolean } | null };
+    type Liked = { track?: { uri?: string; is_local?: boolean; artists?: ArtistRef[] } | null };
     const rows = await paginate<Liked>(token, "/me/tracks?limit=50", onRows);
-    return rows.map((r) => ({ uri: r.track?.uri ?? null, isLocal: Boolean(r.track?.is_local) }));
+    return rows.map((r) => ({ uri: r.track?.uri ?? null, isLocal: Boolean(r.track?.is_local), artists: artistIds(r.track?.artists) }));
   }
-  type Obj = { uri?: string; is_local?: boolean } | null;
+  type Obj = { uri?: string; is_local?: boolean; artists?: ArtistRef[] } | null;
   // Feb 2026: the row's object moved from `track` to `item` (`track` is deprecated and may be a boolean).
   // `item` is null for removed/unavailable content.
   type Row = { is_local?: boolean; item?: Obj; track?: Obj | boolean };
   const rows = await paginate<Row>(token, `/playlists/${playlistId}/items?limit=100&additional_types=track,episode`, onRows);
   return rows.map((r) => {
     const obj = r.item ?? (typeof r.track === "object" ? r.track : null);
-    return { uri: obj?.uri ?? null, isLocal: Boolean(r.is_local || obj?.is_local) };
+    return { uri: obj?.uri ?? null, isLocal: Boolean(r.is_local || obj?.is_local), artists: artistIds(obj?.artists) };
   });
 }
 
@@ -289,4 +298,37 @@ export async function getSongs(token: string, playlistId: string, max = 16): Pro
     if (songs.size >= max) break;
   }
   return [...songs.values(), ...repeats].slice(0, max);
+}
+
+// ── Listening ────────────────────────────────────────────────────────────
+
+export interface NowPlaying {
+  /** e.g. "spotify:playlist:<id>", or null when not playing from a playlist/album/artist. */
+  contextUri: string | null;
+  uri: string | null;
+  playing: boolean;
+}
+
+/** What the user is playing right now, or null when nothing is (Spotify answers 204). */
+export async function getNowPlaying(token: string): Promise<NowPlaying | null> {
+  type Reply = { is_playing?: boolean; context?: { uri?: string } | null; item?: { uri?: string } | null };
+  const r = await api<Reply | undefined>(token, "GET", "/me/player/currently-playing?additional_types=track,episode");
+  if (!r) return null;
+  return { contextUri: r.context?.uri ?? null, uri: r.item?.uri ?? null, playing: !!r.is_playing };
+}
+
+export interface Play {
+  uri: string;
+  contextUri: string | null;
+  /** When it was played (ms). */
+  playedAt: number;
+}
+
+/** The user's last 50 plays, newest first (Spotify's limit). */
+export async function getRecentlyPlayed(token: string): Promise<Play[]> {
+  type Reply = { items?: { track?: { uri?: string } | null; context?: { uri?: string } | null; played_at?: string }[] };
+  const r = await api<Reply | undefined>(token, "GET", "/me/player/recently-played?limit=50");
+  return (r?.items ?? []).flatMap((x) =>
+    x.track?.uri ? [{ uri: x.track.uri, contextUri: x.context?.uri ?? null, playedAt: Date.parse(x.played_at ?? "") || 0 }] : [],
+  );
 }

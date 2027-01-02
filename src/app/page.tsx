@@ -60,7 +60,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         </section>
         <section>
           <h2>what we don’t</h2>
-          <p>We never change your original playlists, never read your listening history, and never sell or share anything. Truffle isn’t made by or affiliated with Spotify.</p>
+          <p>We never change your original playlists, never read your listening history unless you turn on “recently heard last” (then only to order that playlist, never stored), and never sell or share anything. Truffle isn’t made by or affiliated with Spotify.</p>
         </section>
         <section>
           <h2>leaving</h2>

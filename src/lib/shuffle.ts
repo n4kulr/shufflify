@@ -48,6 +48,57 @@ export function shuffle<T>(items: readonly T[], seed: string): T[] {
 }
 
 /**
+ * Reorder a shuffled list so that no two neighbours share an artist, moving as little as it can.
+ * Goes front to back: a song that clashes with the one before it swaps places with the nearest
+ * later song that fits there. If no later song fits (one artist fills the end), the clashing song
+ * goes back to the nearest earlier gap where it fits both neighbours. Anything still clashing after
+ * that can't be spread and stays. It uses no randomness, so the same seed still gives the same order.
+ */
+export function spreadArtists<T>(items: readonly T[], artistsOf: (item: T) => readonly string[]): T[] {
+  const out = items.slice();
+  const artists = new Map(out.map((x) => [x, new Set(artistsOf(x))]));
+  // Songs with the same artists clash with exactly the same songs, so failed searches are remembered per artist set.
+  const keyOf = new Map(out.map((x) => [x, [...artists.get(x)!].sort().join("\0")]));
+  const clash = (a: T, b: T) => {
+    const x = artists.get(a)!;
+    for (const id of artists.get(b)!) if (x.has(id)) return true;
+    return false;
+  };
+  // Until something moves: nothing after the current spot fits beside `stuckAfter`, and no earlier gap below
+  // `noGapBelow.get(key)` fits that key. Without these, a long run by one artist rescans the list for every song.
+  let stuckAfter: string | null = null;
+  const noGapBelow = new Map<string, number>();
+  const moved = () => {
+    stuckAfter = null;
+    noGapBelow.clear();
+  };
+  for (let i = 1; i < out.length; i++) {
+    if (!clash(out[i - 1], out[i])) continue;
+    const prev = keyOf.get(out[i - 1])!;
+    if (stuckAfter !== prev) {
+      let j = i + 1;
+      while (j < out.length && clash(out[i - 1], out[j])) j++;
+      if (j < out.length) {
+        [out[i], out[j]] = [out[j], out[i]];
+        moved();
+        continue;
+      }
+      stuckAfter = prev;
+    }
+    // Nothing later fits: put out[i] into the nearest earlier gap between two songs it doesn't clash with.
+    const key = keyOf.get(out[i])!;
+    const floor = noGapBelow.get(key) ?? 0;
+    let k = i - 1;
+    while (k >= floor && ((k > 0 && clash(out[k - 1], out[i])) || clash(out[k], out[i]))) k--;
+    if (k >= floor) {
+      out.splice(k, 0, ...out.splice(i, 1));
+      moved();
+    } else noGapBelow.set(key, i);
+  }
+  return out;
+}
+
+/**
  * The moves for shuffling n rows in place, where each move takes one row out and puts it back
  * somewhere else: move `i` takes the row at index `moves[i]` (always ≥ i) and puts it at index `i`.
  * This is Fisher–Yates done with moves instead of swaps. Each step picks a random row from the

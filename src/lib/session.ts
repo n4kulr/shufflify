@@ -46,4 +46,6 @@ export const stateCookieOptions = () => ({ httpOnly: true, secure: secure(), sam
 
 /** Which Spotify app this browser logs in with: a Client ID, "shared" (Truffle's, for invitees), or unset (→ /setup). */
 export const CLIENT_COOKIE = "truffle_client";
+/** Set once this browser has granted the optional listening permissions, so any later login asks for them again. */
+export const LISTENING_COOKIE = "truffle_listening";
 export const clientCookieOptions = () => ({ httpOnly: true, secure: secure(), sameSite: "lax" as const, path: "/", maxAge: 60 * 60 * 24 * 365 });

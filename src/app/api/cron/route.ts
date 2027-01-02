@@ -24,10 +24,13 @@ export async function GET(req: NextRequest) {
   let ok = 0;
   let failed = 0;
   let quotaHit = false;
+  // Put off because the copy is playing right now: still due, so left out of this run's later batches.
+  const waiting = new Set<string>();
+  const key = (s: { user_id: string; playlist_id: string }) => `${s.user_id}|${s.playlist_id}`;
 
   // Sequential on purpose: Spotify asks scheduled jobs not to burst every user at once.
   while (!quotaHit && Date.now() - started < budgetMs) {
-    const batch = await dueSchedules(now, 10);
+    const batch = (await dueSchedules(now, 10 + waiting.size)).filter((s) => !waiting.has(key(s))).slice(0, 10);
     if (batch.length === 0) break;
     for (const s of batch) {
       if (quotaHit || Date.now() - started >= budgetMs) break;
@@ -40,10 +43,11 @@ export async function GET(req: NextRequest) {
       });
       if (r.ok) ok++;
       else if (r.quota) quotaHit = true; // left unmarked, so the next run picks it up
+      else if (r.deferred) waiting.add(key(s));
       else failed++;
     }
   }
 
-  const remaining = (await dueSchedules(now, 1)).length > 0;
-  return NextResponse.json({ at: new Date(now).toISOString(), ok, failed, quotaHit, remaining, enabled: await enabledSchedules() });
+  const remaining = (await dueSchedules(now, waiting.size + 1)).some((s) => !waiting.has(key(s)));
+  return NextResponse.json({ at: new Date(now).toISOString(), ok, failed, waiting: waiting.size, quotaHit, remaining, enabled: await enabledSchedules() });
 }

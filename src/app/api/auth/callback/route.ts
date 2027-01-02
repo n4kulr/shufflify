@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { encrypt, unsign } from "@/lib/crypto";
 import { upsertUser } from "@/lib/db";
 import { env } from "@/lib/env";
-import { CLIENT_COOKIE, clientCookieOptions, setSession, STATE_COOKIE } from "@/lib/session";
-import { exchangeCode, getMe } from "@/lib/spotify";
+import { CLIENT_COOKIE, clientCookieOptions, LISTENING_COOKIE, setSession, STATE_COOKIE } from "@/lib/session";
+import { exchangeCode, getMe, hasListening } from "@/lib/spotify";
 
 export async function GET(req: NextRequest) {
   const url = req.nextUrl;
@@ -20,9 +20,11 @@ export async function GET(req: NextRequest) {
   if (!code) return go("/", "Spotify didn't return a login code.");
 
   const own = clientId ? { clientId, verifier } : undefined;
+  let listening = false;
   try {
     const tokens = await exchangeCode(code, own);
     if (!tokens.refresh_token) return go("/", "Spotify didn't return a refresh token.");
+    listening = hasListening(tokens.scope ?? null);
     const me = await getMe(tokens.access_token);
     await upsertUser({
       id: me.id,
@@ -49,5 +51,6 @@ export async function GET(req: NextRequest) {
   const res = NextResponse.redirect(`${env().APP_URL}/app`);
   res.cookies.delete(STATE_COOKIE);
   res.cookies.set(CLIENT_COOKIE, clientId || "shared", clientCookieOptions());
+  if (listening) res.cookies.set(LISTENING_COOKIE, "1", clientCookieOptions());
   return res;
 }
