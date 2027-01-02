@@ -904,46 +904,43 @@ function Panel({
 
                 {!inPlace && (
                   <>
-                    <label className="row toggle">
-                      <span className="row-text">spread out artists</span>
-                      <input
-                        type="checkbox"
+                    <InfoRow id={`spread-${p.id}`} label="spread out artists" info="Songs by the same artist won’t play back to back.">
+                      <Switch
+                        id={`spread-${p.id}`}
                         checked={spread.on}
                         disabled={busy !== null}
-                        onChange={(e) => setOption(spread, "spreadArtists", e.target.checked)}
+                        onChange={(on) => setOption(spread, "spreadArtists", on)}
                       />
-                      <span className="switch" aria-hidden />
-                    </label>
-                    <div className="row">
-                      <span className="row-text">
-                        <label className="toggle" htmlFor={`heard-${p.id}`}>
-                          recently heard last
-                        </label>
-                        {heardLast.on && !listening && (
+                    </InfoRow>
+                    <InfoRow
+                      id={`heard-${p.id}`}
+                      label="recently heard last"
+                      info="Songs you just played go to the end of the next shuffle, and auto reshuffle waits until you stop listening. Spotify asks you to allow this once."
+                      note={
+                        heardLast.on &&
+                        !listening && (
                           <small>
                             <a href="/api/auth/login?listening=1">allow in Spotify →</a>
                           </small>
-                        )}
-                      </span>
-                      <label className="toggle switch-hit">
-                        <input
-                          id={`heard-${p.id}`}
-                          type="checkbox"
-                          checked={heardLast.on}
-                          disabled={busy !== null}
-                          onChange={(e) => setOption(heardLast, "skipHeard", e.target.checked)}
-                        />
-                        <span className="switch" aria-hidden />
-                      </label>
-                    </div>
+                        )
+                      }
+                    >
+                      <Switch
+                        id={`heard-${p.id}`}
+                        checked={heardLast.on}
+                        disabled={busy !== null}
+                        onChange={(on) => setOption(heardLast, "skipHeard", on)}
+                      />
+                    </InfoRow>
                   </>
                 )}
 
-                <div className="row">
-                  <label className="row-text toggle" htmlFor={`auto-${p.id}`}>
-                    auto reshuffle
-                    {auto && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <small className="bad">last one failed</small>}
-                  </label>
+                <InfoRow
+                  id={`auto-${p.id}`}
+                  label="auto reshuffle"
+                  info="Reshuffles the copy on its own, with a new order every time."
+                  note={auto && p.schedule?.lastRunDate && p.schedule.lastStatus !== "ok" && <small className="bad">last one failed</small>}
+                >
                   {auto && (
                     <button type="button" className="every-btn" disabled={busy !== null} onClick={() => setPicking(true)}>
                       <span className="every-pre">every</span>
@@ -953,17 +950,13 @@ function Panel({
                       </svg>
                     </button>
                   )}
-                  <label className="toggle switch-hit">
-                    <input
-                      id={`auto-${p.id}`}
-                      type="checkbox"
-                      checked={auto}
-                      disabled={busy !== null}
-                      onChange={(e) => setDaily(e.target.checked, e.target.checked ? every : undefined)}
-                    />
-                    <span className="switch" aria-hidden />
-                  </label>
-                </div>
+                  <Switch
+                    id={`auto-${p.id}`}
+                    checked={auto}
+                    disabled={busy !== null}
+                    onChange={(on) => setDaily(on, on ? every : undefined)}
+                  />
+                </InfoRow>
               </>
             )}
           </div>
@@ -1024,26 +1017,14 @@ function usePercent(phase: "run" | "done" | null, progress: RefObject<number>) {
 
 /** What an in-place shuffle means, in plain words, with the how-it-works behind an ⓘ. */
 function InPlaceNote() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
+  const [open, setOpen, ref] = useOpenUntilAway();
 
   return (
     <div className="inplace-note" ref={ref}>
       <p>
         Shuffles this playlist itself instead of making a copy. Every song keeps its date added. Big playlists can take a few
         minutes, so keep this tab open.{" "}
-        <button type="button" className="info-btn" aria-expanded={open} aria-label="How it works" onClick={() => setOpen((v) => !v)}>
-          <svg viewBox="0 0 16 16" aria-hidden>
-            <circle cx="8" cy="4.6" r="1.25" />
-            <path d="M8 7.4v4.6" />
-          </svg>
-        </button>
+        <InfoButton open={open} label="How it works" onClick={() => setOpen((v) => !v)} />
       </p>
       {open && (
         <div className="info-card" role="note">
@@ -1053,6 +1034,63 @@ function InPlaceNote() {
             new spot in this one. Nothing is deleted or re-added, which is why every song keeps its date added. It’s also why bigger
             playlists take a while. Once it’s done, the old order can’t be brought back.
           </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Open/closed state that closes itself on a tap anywhere outside `ref`. */
+function useOpenUntilAway() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  return [open, setOpen, ref] as const;
+}
+
+function InfoButton({ open, label, onClick }: { open: boolean; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="info-btn" aria-expanded={open} aria-label={label} onClick={onClick}>
+      <svg viewBox="0 0 16 16" aria-hidden>
+        <circle cx="8" cy="4.6" r="1.25" />
+        <path d="M8 7.4v4.6" />
+      </svg>
+    </button>
+  );
+}
+
+function Switch({ id, checked, disabled, onChange }: { id: string; checked: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="toggle switch-hit">
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="switch" aria-hidden />
+    </label>
+  );
+}
+
+/** A switch row whose ⓘ opens a one-line explanation under it. The ⓘ sits outside the label, so tapping it never flips the switch. */
+function InfoRow({ id, label, info, note, children }: { id: string; label: string; info: string; note?: ReactNode; children: ReactNode }) {
+  const [open, setOpen, ref] = useOpenUntilAway();
+  return (
+    <div ref={ref}>
+      <div className="row">
+        <span className="row-text">
+          <label className="toggle" htmlFor={id}>
+            {label}
+          </label>
+          <InfoButton open={open} label={`What ${label} does`} onClick={() => setOpen((v) => !v)} />
+          {note}
+        </span>
+        {children}
+      </div>
+      {open && (
+        <div className="info-card" role="note">
+          <p>{info}</p>
         </div>
       )}
     </div>

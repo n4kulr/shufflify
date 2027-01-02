@@ -414,6 +414,7 @@ code { font: 0.9em var(--mono); background: var(--yellow); padding: 0 5px; borde
 .info-btn svg circle { stroke: none; }
 .info-btn[aria-expanded="true"] { background: var(--yellow); }
 .info-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.row-text .info-btn { margin-left: 6px; }
 .info-card {
   position: relative; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #f1ede2;
   animation: paste 0.2s var(--pop) both;
